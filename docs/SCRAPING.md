@@ -1,5 +1,7 @@
 # Optional direct ScreenScraper adapter
 
+[Documentation index](README.md) · [Project overview](../README.md) · [Media workflow](MEDIA.md)
+
 ROMM is now the default provider. See [the ROMM workflow](ROMM_MEDIA.md) for
 normal setup, including manuals and videos without direct developer credentials.
 This document describes the optional `--provider screenscraper` adapter.

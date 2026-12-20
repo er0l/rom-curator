@@ -1,0 +1,57 @@
+# Architecture and development
+
+[Documentation index](README.md) · [Project overview](../README.md)
+
+A map of the codebase and the checks to run when changing it.
+
+- [Source modules](#source-modules)
+- [Validate changes](#validate-changes)
+- [Documentation changes](#documentation-changes)
+
+## Source modules
+
+| Location | Responsibility |
+| --- | --- |
+| [romcurator.py](../romcurator.py) | CLI arguments, configuration and command dispatch; lazy imports for tools |
+| [core/](../core/) | Inventory scanning, SQLite storage, filename parsing, system mappings, profile selection, exports, ROMM, media and gamelist integration |
+| [tools/](../tools/) | Archive/media maintenance, reports, gamelist commands and device transfer workflows |
+| [mappings/systems.yaml](../mappings/systems.yaml) | Canonical systems, NAS folders, extension and folder rules |
+| [mappings/layouts/](../mappings/layouts/) | Frontend/device folder aliases, including ROMM platform mapping |
+| [mappings/compat/](../mappings/compat/) | Imported hardware compatibility data |
+| [profiles/](../profiles/) | Per-device selection and transfer settings |
+| [config/](../config/) | Supporting scan and metadata configuration |
+| [tests/](../tests/) | Media, NAS-layout and ROMM regression tests |
+| [docs/](./) | User workflows and command reference |
+
+Inventory owns the local ROM index. Optional imports enrich that index. Profile
+selection produces manifests, and transfer tools consume them. Media acquisition
+and XML integration operate on the shared NAS library; device-specific ES-DE
+media export is not yet implemented.
+
+## Validate changes
+
+```bash
+python3 romcurator.py mappings
+python3 romcurator.py profiles
+python3 -m unittest discover -s tests
+```
+
+For scanner and exporter work, use a small disposable ROM tree and isolated output paths:
+
+```bash
+python3 romcurator.py --roms ./roms-test --database /tmp/curator-test.sqlite inventory
+python3 romcurator.py --roms ./roms-test --database /tmp/curator-test.sqlite --exports /tmp/curator-exports explain r36s
+```
+
+Check dry runs and affected command output. Archive mutation checks must use
+disposable fixtures. Preserve dry-run defaults, explicit execution flags,
+recycle-bin behavior, and existing XML content. Never put credentials in fixtures
+or documentation. Follow the repository's development instructions when contributing.
+
+## Documentation changes
+
+Keep the root README short. Add task instructions to the relevant guide, link
+new commands from [the command reference](COMMANDS.md), and update
+[the documentation index](README.md). Check links and command examples against
+the current parser. [SCRAPING_PLAN.md](../SCRAPING_PLAN.md) is historical design
+context; the media guides describe current behavior and remaining limits.

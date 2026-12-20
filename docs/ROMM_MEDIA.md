@@ -1,5 +1,7 @@
 # Media acquisition through ROMM
 
+[Documentation index](README.md) · [Project overview](../README.md) · [Media workflow](MEDIA.md)
+
 ROMM is rom-curator's default interface for text metadata and game media. ROMM
 handles upstream providers such as ScreenScraper, IGDB and LaunchBox; rom-curator
 downloads the resources ROMM has stored and integrates them into the NAS library.

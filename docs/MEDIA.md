@@ -1,0 +1,170 @@
+# Media audit, downloads and gamelists
+
+[Documentation index](README.md) · [Project overview](../README.md)
+
+Keep images, manuals, videos and frontend XML alongside the NAS ROM library.
+
+- [Choose a workflow](#choose-a-workflow)
+- [Audit and fill missing media](#audit-and-fill-missing-media)
+- [gamelist.xml Generation](#gamelistxml-generation)
+- [Covers and screenshots](#covers-and-screenshots)
+- [Cleanup and frontend layout](#cleanup-and-frontend-layout)
+
+## Choose a workflow
+
+| Task | Command | Detailed guide |
+| --- | --- | --- |
+| Check missing, unlinked or invalid media | `media-report` | [ROMM media audit](ROMM_MEDIA.md) |
+| Preview or download missing media | `scrape-media` | [ROMM provider and lookup](ROMM_MEDIA.md) |
+| Fetch covers and screenshots through ROMM | `fetch-media` | [Covers and screenshots](#covers-and-screenshots) |
+| Link local media and cached text into XML | `gen-gamelist` | [Gamelist generation](#gamelistxml-generation) |
+| Rename, normalize or recycle media | Maintenance commands | [Media maintenance](MEDIA_MAINTENANCE.md) |
+
+## Audit and fill missing media
+
+Run inventory first, then cache ROMM metadata. ROMM is the default provider and
+handles upstream scraping. The local tool downloads resources already available
+through ROMM; it does not trigger an upstream ROMM rescan.
+
+```bash
+python3 romcurator.py inventory --systems snes
+python3 romcurator.py romm-sync
+python3 romcurator.py media-report --systems snes --details
+python3 romcurator.py scrape-media --systems snes --lookup
+python3 romcurator.py scrape-media --systems snes --execute
+```
+
+To test a single inventoried ROM:
+
+```bash
+python3 romcurator.py scrape-media --rom 'snes/Super Mario World (USA).zip' --lookup
+python3 romcurator.py scrape-media --rom 'snes/Super Mario World (USA).zip' --execute
+```
+
+`unlinked` means usable media exists locally but the game's XML reference is
+missing or needs updating. Run `gen-gamelist` to link it. `missing` means no usable
+local asset was found. Invalid and ambiguous assets need review; see the
+[full status definitions](ROMM_MEDIA.md).
+
+`scrape-media` defaults to image, video and manual. Preview is the default;
+`--lookup` checks current ROMM availability without local writes, and `--execute`
+downloads resources and updates gamelists. Use `--types` to choose resource types.
+See [ROMM credentials, server configuration and limits](ROMM_MEDIA.md).
+The [direct ScreenScraper adapter](SCRAPING.md) is optional and requires its own
+developer credentials.
+
+## gamelist.xml Generation
+
+Generate or update `gamelist.xml` for EmulationStation-compatible frontends
+(Batocera, ES-DE, EmuDeck):
+
+```bash
+python3 romcurator.py gen-gamelist                              # dry-run all systems
+python3 romcurator.py gen-gamelist --systems snes,megadrive,n64 # dry-run specific systems
+python3 romcurator.py gen-gamelist --execute                    # write all systems
+python3 romcurator.py gen-gamelist --systems snes,n64 --execute # write specific systems
+```
+
+The command prints its mode immediately, reports database/XML stages, and shows
+ROM/media progress counts and elapsed time during file checks. The final table
+includes preserved XML entries, so its entry count can exceed the current
+inventory count. Media counts describe games checked in the selected inventory.
+
+Running on the NAS usually reduces filesystem and SQLite access latency compared
+with accessing the same library over a network mount. Progress reporting does
+not remove that latency; large libraries can still take time to validate media.
+
+For each system, the tool:
+
+1. Queries the inventory database for all ROMs.
+2. Resolves media assets from subfolders (see naming conventions below).
+3. Reads cached metadata from ROMM (name, rating, year, genre, players, description,
+   developer, publisher) and from MAME (manufacturer for arcade ROMs).
+4. Fills missing text fields while preserving existing user text, attributes,
+   custom fields, comments, folder entries, and unrelated games.
+5. Writes changed XML atomically to `<system>/gamelist.xml`, with a backup under
+   `<system>/.curator-backups/`. Malformed XML and duplicate paths are refused.
+
+ES-DE uses these gamelists for text metadata; its filename-based media tree needs
+separate device export integration; see [current limits](ROMM_MEDIA.md).
+
+Two media naming conventions are supported automatically. Valid explicit XML
+references and exact full-stem names take priority over parsed-title fallbacks;
+ambiguous title matches are not chosen automatically.
+
+**Scraper-suffix style** (Batocera / Skyscraper):
+
+```text
+images/{title}-image.png      → <image>
+images/{title}-thumb.png      → <thumbnail>
+images/{title}-marquee.png    → <marquee>
+videos/{title}-video.mp4      → <video>
+manuals/{stem}-manual.pdf     → <manual>
+```
+
+**Plain-stem style** (MAME / ScreenScraper / RetroPie / fetch-media):
+
+```text
+images/{stem}.png             → <image>   (fallback after suffix style)
+videos/{stem}.mp4             → <video>   (fallback after suffix style)
+boxart/{stem}.png             → <image>
+wheel/{stem}.png              → <marquee>
+marquee/{stem}.png            → <marquee> (fallback)
+logos/{stem}.png              → <marquee> (fallback)
+snap/{stem}.mp4               → <video>
+screenshots/{stem}.png        → <screenshot>
+fanarts/{stem}.png            → <fanart>
+flyer/{stem}.png              → <fanart>
+```
+
+**Subpath systems** (e.g. `mame2003-plus` with `nas: arcade/mame2003-plus`):
+Media and `gamelist.xml` are read/written in the **parent** folder (`arcade/`)
+per Batocera convention. ROM `<path>` entries are prefixed with the subfolder
+name (e.g. `./mame2003-plus/1942.zip`), so both arcade and mame2003-plus
+entries coexist in one `arcade/gamelist.xml`.
+
+ROMM metadata is fetched correctly for subpath systems: when the parent folder
+is `arcade/`, gen-gamelist also matches `romm_roms` rows with
+`canonical_system='arcade'`, so mame2003-plus ROMs receive the same ROMM
+descriptions, ratings, and other metadata as standard arcade ROMs.
+
+Existing XML text takes priority. For missing fields, source priority is:
+
+| Field | Source priority |
+|-------|----------------|
+| `<name>` | ROMM display name (skipped if raw filename) → cached scraper name → parsed filename title |
+| `<desc>` | ROMM IGDB summary → cached scraper description |
+| `<rating>` | ROMM IGDB total_rating (0.00–1.00) → cached scraper rating |
+| `<releasedate>` | ROMM year → MAME year → cached scraper date |
+| `<developer>` | ROMM involved companies → MAME manufacturer → cached scraper developer |
+| `<publisher>` | ROMM involved companies → cached scraper publisher |
+| `<genre>` | ROMM IGDB genres → cached scraper genre |
+| `<players>` | ROMM player_count → cached scraper players |
+
+`gen-gamelist` requires `romm-sync` to have been run for ROMM fields to be
+populated. Systems with no ROMM sync data still get a valid gamelist from local
+media files and MAME data.
+
+## Covers and screenshots
+
+`fetch-media` uses the same authenticated ROMM pipeline as `scrape-media`, with
+covers and screenshots as the default types:
+
+```bash
+python3 romcurator.py fetch-media --systems snes
+python3 romcurator.py fetch-media --systems snes --execute
+python3 romcurator.py fetch-media --rom 'snes/Super Mario World (USA).zip' --types image,video,manual --execute
+```
+
+It considers live inventoried ROMs, reuses valid local media and never overwrites
+existing files. Exact filenames and compatible system mappings are required;
+ambiguous matches and known size mismatches are refused. See
+[ROMM setup and download limits](ROMM_MEDIA.md) for shared behavior.
+
+## Cleanup and frontend layout
+
+Use [media maintenance](MEDIA_MAINTENANCE.md) to preview naming changes and cleanup.
+An unlinked file is not automatically an orphan. Check ownership and XML first.
+The [NAS layout guide](NAS_LAYOUT.md) explains where shared media belongs;
+[ROMM media documentation](ROMM_MEDIA.md) covers ES-DE's separate filename-based
+media tree and the current export limitations.

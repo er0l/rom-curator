@@ -1,0 +1,76 @@
+# Command reference
+
+[Documentation index](README.md) · [Project overview](../README.md)
+
+All commands start with `python3 romcurator.py`. Use `--help` after a command for
+its complete argument list. The links below explain the workflows and examples.
+
+## Inventory, systems and profiles
+
+| Command | Purpose | Writes |
+| --- | --- | --- |
+| [`inventory`](INVENTORY.md) | Index ROM files, optionally scoped with `--systems` | SQLite inventory |
+| [`report`](INVENTORY.md) | Print library statistics | Timestamped report |
+| [`mappings`](SYSTEMS.md) | Print mappings; `--check-nas` checks actual folders | None |
+| [`scan-systems`](SYSTEMS.md) | Discover folders not covered by the mappings | None; prints discovery results |
+| [`compare-systems`](SYSTEMS.md) | Compare inventory systems with a profile | None |
+| [`folder-check`](SYSTEMS.md) | Compare filenames and sizes across two folders | None |
+| [`profiles`](PROFILES.md) | List and validate profiles | None |
+| [`profile`](PROFILES.md) | Inspect a profile and target aliases | None |
+| [`profile-add`](PROFILES.md) | Add canonical systems to a profile | Profile YAML immediately |
+| [`profile-remove`](PROFILES.md) | Remove/exclude systems in a profile | Profile YAML immediately |
+
+## Selection and device transfer
+
+| Command | Purpose | Writes |
+| --- | --- | --- |
+| [`explain`](EXPORTS.md) | Preview selection and filter reasons | None |
+| [`build`](EXPORTS.md) | Generate a profile's export file lists | Manifests with `--execute` |
+| [`sync`](EXPORTS.md) | Refresh manifests; optionally prune stale system lists | Manifests with `--execute`; prune also requires `--yes` |
+| [`rom-rsync`](DEVICE_SYNC.md) | Copy NAS files to a device using a manifest | Destination with `--execute`; `--delete` opts into destination cleanup |
+| [`nas-curate`](DEVICE_SYNC.md) | Review NAS games removed from a device | NAS recycle moves with `--execute` and interactive choices |
+
+## Metadata and media
+
+| Command | Purpose | Writes |
+| --- | --- | --- |
+| [`romm-sync`](ROMM_SYNC.md) | Refresh cached ROMM metadata | SQLite cache; `--reset` clears it first |
+| [`media-report`](MEDIA.md) | Audit local media and XML references | None; `--json` prints JSON |
+| [`scrape-media`](MEDIA.md) | Plan or fetch missing media, using ROMM by default | Media/cache/XML with `--execute`; `--lookup` only checks availability |
+| [`fetch-media`](MEDIA.md#covers-and-screenshots) | Fetch ROMM covers/screenshots or explicit types | Media/cache/XML with `--execute` |
+| [`gen-gamelist`](MEDIA.md#gamelistxml-generation) | Integrate local media and cached text into XML | XML and backups with `--execute` |
+| [`rename-media`](MEDIA_MAINTENANCE.md) | Align media names with ROM filenames | Renames with `--execute` |
+| [`normalize-media`](MEDIA_MAINTENANCE.md) | Normalize supported media naming conventions | Renames with `--execute` |
+| [`clean-media`](MEDIA_MAINTENANCE.md) | Preview/recycle media using existing cleanup heuristics | Recycle moves with `--execute` |
+
+## Archives, arcade and curation
+
+| Command | Purpose | Writes |
+| --- | --- | --- |
+| [`zip-roms`](ARCHIVE_MAINTENANCE.md) | Compress eligible raw ROMs | Archives and recycled originals with `--execute` |
+| [`dedup-roms`](ARCHIVE_MAINTENANCE.md) | Select duplicate title variants for recycling | Recycle moves with `--execute` |
+| [`zip-check`](ARCHIVE_MAINTENANCE.md) | Check ZIP contents against system rules | None |
+| [`gen-m3u`](ARCHIVE_MAINTENANCE.md) | Generate multi-disc playlists | Playlists with `--execute` |
+| [`arcade-import`](ARCADE.md) | Import MAME XML/DAT classification | SQLite arcade metadata |
+| [`arcade-analyze`](ARCADE.md) | Summarize arcade inventory and classification | Timestamped report |
+| [`dat-check`](ARCADE.md) | Compare a ROM folder with DAT machine lists | None |
+| [`compat-import`](COMPATIBILITY.md) | Import compatibility spreadsheets | Compatibility YAML |
+| [`curate-report`](CURATION.md) | Report low-value candidates or top-rated games | Timestamped report |
+
+## Global options and execution
+
+Global path overrides precede the command:
+
+```bash
+python3 romcurator.py --roms /mnt/storage/roms --database /tmp/curator.sqlite inventory --systems snes
+python3 romcurator.py gen-gamelist --help
+```
+
+Use `--config`, `--roms`, `--database`, `--exports`, `--reports`, `--recycle-bin`,
+`--mappings` or `--profiles` as described in [configuration](CONFIGURATION.md).
+Most system filters use `--systems snes,gba`; `dedup-roms` and `arcade-analyze`
+use singular `--system`. Check the linked guide for each command.
+
+Dry-run defaults apply to maintenance, export and transfer actions. Inventory,
+imports, profile edits and report generation write their documented outputs
+without `--execute`. Do not infer write behavior from another command.

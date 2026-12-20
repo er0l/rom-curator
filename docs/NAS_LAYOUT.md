@@ -1,5 +1,7 @@
 # NAS ROM archive layout
 
+[Documentation index](README.md) · [Project overview](../README.md) · [System mappings](SYSTEMS.md)
+
 The NAS is the master library. Keep media with the ROM systems here and adapt
 names/paths during device export. ES-DE on Steam Deck needs a separate media
 layout; other EmulationStation targets use paths in `gamelist.xml`.

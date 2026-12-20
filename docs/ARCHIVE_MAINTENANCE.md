@@ -1,0 +1,147 @@
+# Archive maintenance and playlists
+
+[Documentation index](README.md) · [Project overview](../README.md)
+
+Compress ROMs, inspect archives, deduplicate titles and prepare multi-disc playlists. Run mutations against a small disposable sample first.
+
+- [zip-roms](#zip-roms)
+- [dedup-roms](#dedup-roms)
+- [zip-check](#zip-check)
+- [Recycle bin](#recycle-bin)
+- [gen-m3u](#gen-m3u)
+
+## zip-roms
+
+Compress uncompressed single-file ROMs (.nes, .sfc, .gba, etc.) into individual .zip archives in place. The original is moved to the recycle bin after the zip is verified.
+
+```bash
+python3 romcurator.py zip-roms               # dry-run all systems
+python3 romcurator.py zip-roms --system gba  # dry-run one system
+python3 romcurator.py zip-roms --execute     # actually zip
+```
+
+CD-ROM formats (.bin/.cue, .iso, .img) are intentionally skipped — they involve companion files and need manual handling. After execution, re-run `inventory` to update the database.
+
+## dedup-roms
+
+Identify duplicate ROMs (same title, multiple regions or variants) using inventory database metadata, and move the lower-priority copies to the recycle bin.
+
+```bash
+python3 romcurator.py dedup-roms                             # dry-run all systems
+python3 romcurator.py dedup-roms --system snes               # dry-run one system
+python3 romcurator.py dedup-roms --preferred-regions USA Europe Japan --execute
+```
+
+Priority ordering (highest wins):
+
+1. Region — matches `--preferred-regions` order
+2. Not-beta > beta
+3. Not-proto > proto
+4. Not-hack > hack
+5. Compressed format (.zip > .7z > .chd > .cso > .pbp > .iso > .bin > .img > raw)
+6. Filename alphabetical
+
+Files that are never considered duplicates:
+
+- `.cue`, `.gdi`, `.sub`, `.sbi`, `.m3u` — companion/cuesheet files that must travel with their primary disc image
+- Files inside game subfolders of `folder_based` systems (e.g. ScummVM data files, megacd audio tracks, switch update packages)
+
+Run `inventory` to rebuild the database after execution.
+
+### ROMM cross-title duplicates (`--romm-dupes`)
+
+Some games were released under completely different titles in different markets.
+No-Intro encodes these as separate titles, so the standard title-based dedup
+misses them.  ROMM links them via a shared `igdb_id`.
+
+```bash
+python3 romcurator.py dedup-roms --system snes --romm-dupes           # report only
+python3 romcurator.py dedup-roms --system snes --romm-dupes --execute # also move losers
+```
+
+Example — both files are the same game:
+```
+KEEP  90 Minutes - European Prime Goal (Europe).zip  — ROMM: '90 Minutes European Prime Goal'
+MOVE  J.League Soccer Prime Goal 3 (Japan).zip       (ROMM: region Europe beats Japan)
+```
+
+The same priority rules apply (region → format → filename).  Groups that
+contain any hack / beta / prototype ROM are automatically skipped — ROMM
+sometimes maps ROM hacks under the same IGDB id as the original, which would
+incorrectly flag them as duplicates.
+
+Requires `romm-sync` to have been run so the `igdb_id` field is populated.
+
+## zip-check
+
+Verify that ZIP archives contain files matching the expected system extensions.
+Useful after bulk-importing ROMs to catch misplaced files (e.g. `.gbc` ROMs
+zipped into the `gb/` folder).
+
+```bash
+python3 romcurator.py zip-check                        # check all systems with extension rules
+python3 romcurator.py zip-check --systems gb,gbc,gba   # check specific systems
+python3 romcurator.py zip-check --verbose              # also show OK systems
+```
+
+For each ZIP file in a system folder, the tool opens the archive and checks
+every inner file's extension. It flags only **clear mismatches** — extensions
+that unambiguously identify a different system. Generic extensions (`.bin`,
+`.iso`) that appear in many systems are ignored to avoid false positives.
+
+Example output:
+
+```
+gb — 2 ZIP(s) with wrong-system content:
+  gb/Link's Awakening DX (USA).zip  [.gbc → gbc]
+  gb/Metroid II (USA).zip           [.gbc → gbc]
+
+Checked 3 systems, 847 ZIP files.
+2 ZIP(s) contain wrong-system files.
+```
+
+Extension rules are configured per system in `mappings/systems.yaml` via the
+`extensions:` key. Systems without an `extensions` list are skipped.
+Currently configured: `gb`, `gbc`, `gba`, `nes`, `famicom`, `fds`, `snes`,
+`n64`, `nds`, `gamegear`, `mastersystem`, `megadrive`, `sega32x`, `lynx`,
+`ngp`, `ngpc`, `wonderswan`, `wonderswancolor`, `virtualboy`, `pcengine`,
+`pokemini`, `atari2600`, `atari5200`, `atari7800`, `sgb`, `supervision`.
+
+## Recycle bin
+
+All archive maintenance tools move files to the recycle bin under their
+original relative path:
+
+```
+<recycle_bin>/roms/<system>/<filename>
+```
+
+The recycle bin path is configured under `paths.recycle_bin` in `config.yaml` (default: `/mnt/storage/recycle_bin`).
+
+## gen-m3u
+
+Generate `.m3u` playlist files for multi-disc games. The tool reads the
+inventory database for ROMs that have a disc tag (`Disc 1`, `Side A`, `Tape 2`,
+…) and writes one `.m3u` per game into the system's root folder.
+
+```bash
+python3 romcurator.py gen-m3u                          # dry-run all systems
+python3 romcurator.py gen-m3u --systems psx,ps2        # dry-run specific systems
+python3 romcurator.py gen-m3u --execute                # write .m3u files
+```
+
+Each `.m3u` lists disc filenames in disc-number order. Existing files are
+compared against the expected content and shown as `CREATE`, `UPDATE`, or
+`UNCHANGED` — only files that actually need changing are written.
+
+Folder-based systems (switch, scummvm, etc.) are skipped; `.m3u` is relevant
+for flat disc-image systems (PSX, PS2, Saturn, Dreamcast with CHDs, etc.).
+
+Disc naming patterns recognised by the parser:
+
+| Pattern | Examples |
+|---------|---------|
+| Standard No-Intro | `(Disc 1)`, `(Disk 2)`, `(Side A)`, `(Tape 1)`, `(Part 2)` |
+| Region before disc | `(NA - Disc 1)`, `(EU - Disc 2)` |
+| Disc before region | `(Disc 1 - EU)`, `(Disc 2 - English Patch)` |
+| Amiga / C64 / MSX style | `Disk 1`, `Disk A`, `Disk1`, `DiskA`, `Disk 0` |
