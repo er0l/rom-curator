@@ -22,6 +22,17 @@ parsing:
 romm:
   page_size: 200    # ROMs per API page during romm-sync
   media_delay: 0.05 # seconds between requests during fetch-media
+  max_media_bytes: 104857600 # 100 MiB per download, including videos
+
+# Optional direct adapter only (--provider screenscraper); ROMM is the default.
+screenscraper:
+  languages: [en]
+  regions: [us, eu, wor, jp]
+  delay: 1.0
+  max_rom_bytes: 268435456    # 256 MiB; larger files are skipped before hashing
+  max_media_bytes: 104857600 # 100 MiB per download
+  systems:
+    snes: 4                 # Provider IDs, not NAS or target folder names
 
 # dedup-roms settings
 dedup:

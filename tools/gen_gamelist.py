@@ -21,148 +21,36 @@ Two media naming conventions are supported automatically:
     backcovers/{filename_stem}.png    → (skipped)
 
 Merging behaviour:
-  If gamelist.xml already exists it is parsed first.  Fields that cannot be
-  auto-generated (desc, playcount, lastplayed, favorite, hidden) are
-  preserved from the existing file.  Media paths and metadata are refreshed.
+  Existing XML is parsed first. Text, custom fields, attributes, folders and
+  unrelated entries are preserved. Missing fields and validated local media
+  paths are filled safely.
 """
 
 from __future__ import annotations
 
 import xml.etree.ElementTree as ET
+from copy import deepcopy
+from collections import Counter
 from pathlib import Path
-from xml.dom import minidom
+from time import monotonic
+from typing import Callable
 
-from core.database import InventoryDatabase
-
-
-# ---------------------------------------------------------------------------
-# Case-insensitive media index
-# ---------------------------------------------------------------------------
-
-class _MediaIndex:
-    """Lazy, case-insensitive filename index for a system's media subfolders.
-
-    On the first lookup in a given subfolder we scan the directory once and
-    build a ``{lower_name: actual_Path}`` map.  Subsequent lookups are O(1).
-    This also avoids one ``path.exists()`` call per (ROM × media field × ext)
-    combination, which matters on network-attached storage.
-    """
-
-    def __init__(self, system_dir: Path) -> None:
-        self._system_dir = system_dir
-        self._cache: dict[str, dict[str, Path]] = {}  # subfolder → {lower_name: path}
-
-    def _index(self, subfolder: str) -> dict[str, Path]:
-        if subfolder not in self._cache:
-            d = self._system_dir / subfolder
-            if d.is_dir():
-                self._cache[subfolder] = {f.name.lower(): f for f in d.iterdir() if f.is_file()}
-            else:
-                self._cache[subfolder] = {}
-        return self._cache[subfolder]
-
-    def find(self, subfolder: str, base: str, exts: tuple[str, ...]) -> tuple[str, str] | None:
-        """Return ``(subfolder, actual_filename)`` or ``None``.
-
-        Tries each extension in *exts* against the case-insensitive index.
-        Returns the *actual* filename on disk (preserving its original casing)
-        so callers can write the correct path into gamelist.xml.
-        """
-        idx = self._index(subfolder)
-        for ext in exts:
-            key = (base + ext).lower()
-            actual = idx.get(key)
-            if actual is not None:
-                return subfolder, actual.name
-        return None
+from core.media import cached_metadata, is_managed_media_path, read_gamelist, readonly_database, inspect_media, path_key, safe_path
+from core.gamelist import game_entries, merge_game, write_gamelist
 
 
-# ---------------------------------------------------------------------------
-# Media layout
-# ---------------------------------------------------------------------------
-
-_IMAGE_EXTS = (".png", ".jpg", ".jpeg")
-_VIDEO_EXTS = (".mp4", ".avi", ".mkv")
-
-# Each entry: (gamelist_field, [(subfolder, name_template, extensions)])
-# name_template uses {title} or {stem} as placeholder.
-# Priority: first match wins.
-_MEDIA_FIELDS: list[tuple[str, list[tuple[str, str, tuple[str, ...]]]]] = [
-    ("image", [
-        ("images",      "{title}-image",    _IMAGE_EXTS),   # Batocera/Skyscraper suffix
-        ("images",      "{title}",          _IMAGE_EXTS),   # plain title (fetch-media / ROMM fs_stem)
-        ("images",      "{stem}",           _IMAGE_EXTS),   # plain stem in images/
-        ("boxart",      "{stem}",           _IMAGE_EXTS),
-        ("mixart",      "{stem}",           _IMAGE_EXTS),
-    ]),
-    ("thumbnail", [
-        ("images",      "{title}-thumb",    _IMAGE_EXTS),
-    ]),
-    ("marquee", [
-        ("images",      "{title}-marquee",  _IMAGE_EXTS),   # Batocera/Skyscraper suffix
-        ("wheel",       "{stem}",           _IMAGE_EXTS),
-        ("marquee",     "{stem}",           _IMAGE_EXTS),
-        ("logos",       "{stem}",           _IMAGE_EXTS),
-    ]),
-    ("video", [
-        ("videos",      "{title}-video",    _VIDEO_EXTS),   # Batocera/Skyscraper suffix
-        ("videos",      "{stem}",           _VIDEO_EXTS),   # plain stem in videos/
-        ("snap",        "{stem}",           _VIDEO_EXTS),
-    ]),
-    ("screenshot", [
-        ("screenshots", "{stem}",           _IMAGE_EXTS),
-    ]),
-    ("fanart", [
-        ("images",      "{title}-fanart",   _IMAGE_EXTS),   # post-normalize Batocera style
-        ("fanarts",     "{stem}",           _IMAGE_EXTS),   # plain-stem legacy
-        ("flyer",       "{stem}",           _IMAGE_EXTS),   # plain-stem legacy
-    ]),
-]
-
-# gamelist.xml fields we never regenerate — preserved from existing file.
-_PRESERVE_FIELDS = frozenset({
-    "desc", "playcount", "lastplayed", "favorite", "hidden", "kidgame",
-    "lang", "region",
-})
-
-
-# ---------------------------------------------------------------------------
-# Media resolution
-# ---------------------------------------------------------------------------
-
-def _find_media(index: "_MediaIndex", stem: str, title: str, field: str) -> str | None:
-    """Return a relative path string (from system_dir) for *field*, or None.
-
-    Uses a case-insensitive index so media files scraped with different
-    capitalisation (e.g. "Aaahh!!!" vs "AAAHH!!!") are still matched.
-    The returned path uses the *actual* on-disk filename.
-    """
-    for fld, candidates in _MEDIA_FIELDS:
-        if fld != field:
-            continue
-        for subfolder, template, exts in candidates:
-            base = template.replace("{title}", title).replace("{stem}", stem)
-            hit = index.find(subfolder, base, exts)
-            if hit is not None:
-                sub, actual_name = hit
-                return f"./{sub}/{actual_name}"
-    return None
-
+from core.media import MediaIndex as _MediaIndex, MEDIA_FIELDS as _MEDIA_FIELDS, find_media as _find_media
 
 # ---------------------------------------------------------------------------
 # Existing gamelist.xml parsing
 # ---------------------------------------------------------------------------
 
-def _parse_existing(gamelist_path: Path) -> dict[str, dict[str, str]]:
+def _parse_existing(gamelist_path: Path, root: ET.Element | None = None) -> dict[str, dict[str, str]]:
     """Return {path_value: {field: text}} from an existing gamelist.xml."""
-    if not gamelist_path.exists():
-        return {}
-    try:
-        tree = ET.parse(gamelist_path)
-    except ET.ParseError:
-        return {}
+    if root is None:
+        root = read_gamelist(gamelist_path)
     result: dict[str, dict[str, str]] = {}
-    for game in tree.getroot().findall("game"):
+    for game in root.findall("game"):
         path_el = game.find("path")
         if path_el is None or not path_el.text:
             continue
@@ -170,7 +58,7 @@ def _parse_existing(gamelist_path: Path) -> dict[str, dict[str, str]]:
         for child in game:
             if child.tag != "path" and child.text:
                 fields[child.tag] = child.text
-        result[path_el.text] = fields
+        result[path_key(path_el.text)] = fields
     return result
 
 
@@ -225,63 +113,6 @@ def _players_str(value) -> str | None:
 # XML building
 # ---------------------------------------------------------------------------
 
-def _add_text(parent: ET.Element, tag: str, text: str | None) -> None:
-    if text:
-        el = ET.SubElement(parent, tag)
-        el.text = text
-
-
-def _build_game_element(
-    path_value: str,
-    name: str,
-    media: dict[str, str | None],
-    metadata: dict[str, str | None],
-    preserved: dict[str, str],
-) -> ET.Element:
-    game = ET.Element("game")
-
-    ET.SubElement(game, "path").text = path_value
-    ET.SubElement(game, "name").text = name
-
-    # desc: from metadata (ROMM summary or preserved from existing gamelist)
-    _add_text(game, "desc", metadata.get("desc") or preserved.get("desc"))
-
-    # Media fields
-    for field in ("image", "thumbnail", "marquee", "video", "screenshot", "fanart"):
-        _add_text(game, field, media.get(field))
-
-    # Metadata fields
-    _add_text(game, "rating",      metadata.get("rating"))
-    _add_text(game, "releasedate", metadata.get("releasedate"))
-    _add_text(game, "developer",   metadata.get("developer"))
-    _add_text(game, "publisher",   metadata.get("publisher"))
-    _add_text(game, "genre",       metadata.get("genre"))
-    _add_text(game, "players",     metadata.get("players"))
-
-    # Other preserved fields
-    for field in ("playcount", "lastplayed", "favorite", "hidden", "kidgame"):
-        val = preserved.get(field)
-        if val:
-            _add_text(game, field, val)
-
-    return game
-
-
-def _pretty_xml(root: ET.Element) -> str:
-    raw = ET.tostring(root, encoding="unicode")
-    reparsed = minidom.parseString(raw)
-    lines = reparsed.toprettyxml(indent="\t").splitlines()
-    # minidom adds an XML declaration line; keep it clean
-    result = []
-    for line in lines:
-        stripped = line.rstrip()
-        if stripped == '<?xml version="1.0" ?>':
-            result.append('<?xml version="1.0"?>')
-        elif stripped:
-            result.append(stripped)
-    return "\n".join(result) + "\n"
-
-
 # ---------------------------------------------------------------------------
 # Core generator
 # ---------------------------------------------------------------------------
@@ -297,6 +128,7 @@ def generate_gamelist(
     rom_path_prefix: str = "",
     romm_system: str | None = None,
     dry_run: bool = False,
+    progress: Callable[[str], None] | None = None,
 ) -> dict[str, int]:
     """Generate or update gamelist.xml for *system*.
 
@@ -317,10 +149,16 @@ def generate_gamelist(
         "total": 0, "with_image": 0, "with_video": 0,
         "with_metadata": 0, "skipped_missing": 0, "written": 0,
     }
+    started = monotonic()
+
+    def report(message: str) -> None:
+        if progress is not None:
+            progress(f"{system}: {message} ({monotonic() - started:.1f}s elapsed)")
 
     # Determine the NAS system folder (where ROM files live).
     folder_name = nas_folder or system
-    system_dir = roms_root / folder_name
+    report("checking system folder")
+    system_dir = safe_path(roms_root, folder_name)
     if not system_dir.is_dir():
         raise FileNotFoundError(f"System folder not found: {system_dir}")
 
@@ -334,10 +172,26 @@ def generate_gamelist(
     media_index = _MediaIndex(_media_dir)
 
     gamelist_path = _gamelist_dir / "gamelist.xml"
-    existing = _parse_existing(gamelist_path)
+    report(f"reading {gamelist_path}")
+    existing_root = read_gamelist(gamelist_path)
+    game_entries(existing_root)  # Refuse ambiguous duplicate paths before writing.
+    existing = _parse_existing(gamelist_path, existing_root)
 
-    with InventoryDatabase(database_path) as db:
-        db.initialize()
+    from contextlib import closing
+    report("loading inventory and cached ROMM/MAME metadata")
+    with closing(readonly_database(database_path)) as db:
+        db.create_function("file_stem", 1, lambda value: Path(value).stem)
+        last_query_update = monotonic()
+
+        def query_progress() -> int:
+            nonlocal last_query_update
+            if monotonic() - last_query_update >= 2:
+                report("loading metadata; database query still running")
+                last_query_update = monotonic()
+            return 0
+
+        if progress is not None:
+            db.set_progress_handler(query_progress, 10000)
 
         # Fetch all ROMs for this system with ROMM and MAME metadata.
         # romm_roms.canonical_system may differ from r.system for subpath
@@ -345,7 +199,7 @@ def generate_gamelist(
         # in ROMM).  We pass romm_system as a second binding so the JOIN
         # matches either the direct system name or its ROMM parent.
         _romm_system = romm_system or system
-        rows = db.fetch_all(
+        rows = db.execute(
             """
             SELECT
                 r.filename,
@@ -363,35 +217,64 @@ def generate_gamelist(
                 mm.manufacturer  AS mame_manufacturer,
                 mm.year          AS mame_year
             FROM roms r
-            LEFT JOIN romm_roms rr
-                ON (rr.canonical_system = r.system OR rr.canonical_system = ?)
-                AND (rr.fs_name = r.filename
-                     OR rr.fs_stem = CASE
-                         WHEN SUBSTR(r.filename,-5,1)='.' THEN SUBSTR(r.filename,1,LENGTH(r.filename)-5)
-                         WHEN SUBSTR(r.filename,-4,1)='.' THEN SUBSTR(r.filename,1,LENGTH(r.filename)-4)
-                         WHEN SUBSTR(r.filename,-3,1)='.' THEN SUBSTR(r.filename,1,LENGTH(r.filename)-3)
-                         ELSE r.filename END
-                     OR rr.fs_stem = r.title)
+            LEFT JOIN romm_roms rr ON rr.romm_id = COALESCE(
+                (SELECT MIN(x.romm_id) FROM romm_roms x
+                 WHERE x.canonical_system IN (r.system, ?)
+                   AND x.fs_name = r.filename),
+                (SELECT MIN(x.romm_id) FROM romm_roms x
+                 WHERE x.canonical_system IN (r.system, ?)
+                   AND x.fs_stem = file_stem(r.filename)),
+                (SELECT MIN(x.romm_id) FROM romm_roms x
+                 WHERE x.canonical_system IN (r.system, ?)
+                   AND x.fs_stem = r.title))
             LEFT JOIN mame_machines mm
                 ON mm.name = r.title AND r.system IN ('arcade','mame2003-plus')
             WHERE r.system = ?
             ORDER BY r.title, r.filename
             """,
-            (_romm_system, system),
-        )
+            (_romm_system, _romm_system, _romm_system, system),
+        ).fetchall()
+        report(f"loaded {len(rows)} ROMs; checking shared media ownership")
+        prefix = _media_dir.relative_to(roms_root).as_posix() + "/"
+        owners = [r for r in db.execute("SELECT title,filename,relative_path FROM roms WHERE relative_path LIKE ?", (prefix + "%",))
+                  if str(r["relative_path"]).startswith(prefix)]
+        title_counts = Counter(str(r["title"]).casefold() for r in owners)
+        stem_counts = Counter((str(Path(r["relative_path"]).parent), Path(r["filename"]).stem.casefold()) for r in owners)
+        # Most ROMM users have no direct ScreenScraper cache. Avoid a file stat
+        # and repeated schema/metadata queries for every ROM in that case.
+        scraped_paths = set()
+        if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='scrape_results'").fetchone():
+            scraped_paths = {r[0] for r in db.execute("SELECT relative_path FROM scrape_results WHERE system=?", (system,))}
+        scraped = {}
+        if scraped_paths:
+            report("reading cached direct-provider metadata")
+            for row in rows:
+                relative = str(row["relative_path"])
+                if relative in scraped_paths:
+                    rom = safe_path(roms_root, relative)
+                    if rom.is_file():
+                        scraped[relative] = cached_metadata(db, system, relative, rom)
 
-    root = ET.Element("gameList")
+    root = deepcopy(existing_root)
+    root_entries = game_entries(root)
 
-    for row in rows:
+    report(f"checking local ROMs and media: 0/{len(rows)}")
+    last_update = monotonic()
+    for number, row in enumerate(rows, 1):
+        if monotonic() - last_update >= 2:
+            report(f"checking local ROMs and media: {number}/{len(rows)}; images={stats['with_image']}, videos={stats['with_video']}")
+            last_update = monotonic()
         stats["total"] += 1
         filename     = str(row["filename"])
         title        = str(row["title"])
         stem         = Path(filename).stem
         relative_path = Path(str(row["relative_path"]))
+        if is_managed_media_path(relative_path.relative_to(folder_name)):
+            continue
 
         # Verify the ROM file exists using the full relative path from the DB
         # (handles folder-based systems where the file lives in a subfolder).
-        rom_path = roms_root / relative_path
+        rom_path = safe_path(roms_root, relative_path.as_posix())
         if not rom_path.exists():
             stats["skipped_missing"] += 1
             continue
@@ -407,9 +290,18 @@ def generate_gamelist(
         path_value = f"./{rom_path_prefix}{rel_from_system}"
 
         # Resolve media from the media root (parent folder for subpath systems).
+        preserved = existing.get(path_key(path_value), {})
         media: dict[str, str | None] = {}
+        parent = str(Path(path_value).parent)
         for field, _ in _MEDIA_FIELDS:
-            media[field] = _find_media(media_index, stem, title, field)
+            state = inspect_media(media_index, stem, title, field,
+                                  parent="" if parent == "." else parent,
+                                  existing=preserved.get(field),
+                                  allow_title=title_counts[title.casefold()] == 1)
+            if stem_counts[(str(relative_path.parent), stem.casefold())] > 1 and state.status != "linked":
+                media[field] = None
+                continue
+            media[field] = state.path if state.status in ("linked", "unlinked") else None
         if media.get("image"):
             stats["with_image"] += 1
         if media.get("video"):
@@ -426,7 +318,7 @@ def generate_gamelist(
         romm_developer = str(row["romm_developer"]) if row["romm_developer"] else None
         romm_publisher = str(row["romm_publisher"]) if row["romm_publisher"] else None
 
-        preserved = existing.get(path_value, {})
+        preserved = existing.get(path_key(path_value), {})
         metadata: dict[str, str | None] = {
             "rating":      rating,
             "releasedate": _releasedate_str(year),
@@ -439,6 +331,8 @@ def generate_gamelist(
             # description: ROMM summary > preserved from existing gamelist
             "desc":        romm_summary or preserved.get("desc"),
         }
+        cached = scraped.get(str(relative_path), {})
+        metadata = {key: value or cached.get(key) for key, value in metadata.items()}
         if any(v for v in metadata.values()):
             stats["with_metadata"] += 1
 
@@ -450,18 +344,21 @@ def generate_gamelist(
         if romm_name and str(romm_name) not in (filename, stem):
             display_name = str(romm_name)
         else:
-            display_name = title
+            display_name = cached.get("name") or title
 
-        game_el = _build_game_element(path_value, display_name, media, metadata, preserved)
-        root.append(game_el)
+        merge_game(root, path_value, {"name": display_name, **metadata, **media},
+                   media_fields=frozenset(media), entries=root_entries)
 
-    stats["written"] = len(root)
+    stats["written"] = len(root.findall("game"))
+    report(f"checked {len(rows)}/{len(rows)}; images={stats['with_image']}, videos={stats['with_video']}, missing ROMs={stats['skipped_missing']}")
 
     if dry_run:
+        report("preview complete; no files written")
         return stats
 
-    xml_text = _pretty_xml(root)
-    gamelist_path.write_text(xml_text, encoding="utf-8")
+    report("saving gamelist.xml; backing up previous XML if changed")
+    changed = write_gamelist(gamelist_path, root, expected=existing_root)
+    report("saved gamelist.xml" if changed else "gamelist.xml already up to date")
     return stats
 
 
@@ -483,6 +380,9 @@ def run_gen_gamelist(
     roms_root     = Path(str(paths["roms"])).expanduser()
     database_path = Path(str(paths["database"])).expanduser()
 
+    print(f"gen-gamelist: {'DRY RUN (no writes)' if dry_run else 'EXECUTE (update local XML)'}; {len(systems)} systems", flush=True)
+    print(f"Inventory: {database_path}", flush=True)
+    print("Checking inventory database...", flush=True)
     if not database_path.exists():
         raise FileNotFoundError(f"Inventory database not found: {database_path}")
 
@@ -494,7 +394,9 @@ def run_gen_gamelist(
         console = None  # type: ignore[assignment]
 
     rows_out = []
+    errors = 0
     for system in systems:
+        print(f"{system}: starting local media check...", flush=True)
         nas_folder = None
         sys_meta = mappings.get(system, {})
         if isinstance(sys_meta, dict) and sys_meta.get("nas"):
@@ -540,6 +442,7 @@ def run_gen_gamelist(
                 rom_path_prefix=rom_path_prefix,
                 romm_system=romm_system,
                 dry_run=dry_run,
+                progress=lambda message: print(message, flush=True),
             )
             gamelist = gamelist_dir / "gamelist.xml"
             status = "DRY RUN" if dry_run else f"written → {gamelist}"
@@ -553,8 +456,10 @@ def run_gen_gamelist(
                 status,
             ))
         except PermissionError as exc:
+            errors += 1
             rows_out.append((system, folder_name, "—", "—", "—", "—", f"permission denied (try sudo): {exc}"))
         except Exception as exc:
+            errors += 1
             rows_out.append((system, folder_name, "—", "—", "—", "—", f"ERROR: {exc}"))
 
     columns = ("System", "Folder", "Entries", "w/Image", "w/Video", "w/Metadata", "Output")
@@ -569,3 +474,5 @@ def run_gen_gamelist(
         print(" | ".join(columns))
         for row in rows_out:
             print(" | ".join(row))
+    if errors:
+        raise ValueError(f"Gamelist generation failed for {errors} system(s); existing unreadable XML was preserved")

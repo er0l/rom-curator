@@ -74,6 +74,10 @@ CREATE TABLE IF NOT EXISTS romm_roms (
     languages          TEXT,
     url_cover          TEXT,
     url_screenshots    TEXT,
+    media_json        TEXT,
+    fs_path           TEXT,
+    fs_size_bytes     INTEGER,
+    sha1_hash         TEXT,
     synced_at          INTEGER
 );
 
@@ -174,6 +178,10 @@ class InventoryDatabase:
             self.connection.execute("ALTER TABLE romm_roms ADD COLUMN url_cover TEXT")
         if "url_screenshots" not in romm_cols:
             self.connection.execute("ALTER TABLE romm_roms ADD COLUMN url_screenshots TEXT")
+        for column, kind in (("media_json", "TEXT"), ("fs_path", "TEXT"),
+                             ("fs_size_bytes", "INTEGER"), ("sha1_hash", "TEXT")):
+            if column not in romm_cols:
+                self.connection.execute(f"ALTER TABLE romm_roms ADD COLUMN {column} {kind}")
         if "fs_stem" not in romm_cols:
             self.connection.execute("ALTER TABLE romm_roms ADD COLUMN fs_stem TEXT")
             # Populate fs_stem from fs_name: strip last extension (e.g. "Game.smc" → "Game",
@@ -420,6 +428,8 @@ class InventoryDatabase:
         return self.connection.execute(query, params).fetchall()
 
     def upsert_romm_rom(self, record: dict[str, object]) -> None:
+        record = {"media_json": "{}", "fs_path": None, "fs_size_bytes": None,
+                  "sha1_hash": None, **record}
         self.connection.execute(
             """
             INSERT INTO romm_roms (
@@ -428,7 +438,8 @@ class InventoryDatabase:
                 genres, themes, game_modes, player_count, year,
                 hltb_main, hltb_main_extra, hltb_completionist,
                 sibling_count, has_cover, regions, languages, tags,
-                summary, developer, publisher, url_cover, url_screenshots, synced_at
+                summary, developer, publisher, url_cover, url_screenshots, synced_at,
+                media_json, fs_path, fs_size_bytes, sha1_hash
             )
             VALUES (
                 :romm_id, :platform_slug, :canonical_system, :fs_name, :fs_stem, :name,
@@ -436,7 +447,8 @@ class InventoryDatabase:
                 :genres, :themes, :game_modes, :player_count, :year,
                 :hltb_main, :hltb_main_extra, :hltb_completionist,
                 :sibling_count, :has_cover, :regions, :languages, :tags,
-                :summary, :developer, :publisher, :url_cover, :url_screenshots, :synced_at
+                :summary, :developer, :publisher, :url_cover, :url_screenshots, :synced_at,
+                :media_json, :fs_path, :fs_size_bytes, :sha1_hash
             )
             ON CONFLICT(romm_id) DO UPDATE SET
                 platform_slug      = excluded.platform_slug,
@@ -466,7 +478,11 @@ class InventoryDatabase:
                 publisher          = excluded.publisher,
                 url_cover          = excluded.url_cover,
                 url_screenshots    = excluded.url_screenshots,
-                synced_at          = excluded.synced_at
+                synced_at          = excluded.synced_at,
+                media_json         = excluded.media_json,
+                fs_path            = excluded.fs_path,
+                fs_size_bytes      = excluded.fs_size_bytes,
+                sha1_hash          = excluded.sha1_hash
             """,
             record,
         )

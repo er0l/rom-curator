@@ -60,6 +60,12 @@ def validate_system_mappings(mappings: dict[str, dict[str, object]]) -> list[Map
             issues.append(MappingIssue("error", f"{canonical}: missing 'nas' folder name"))
             continue
 
+        if not is_valid_nas_path(nas):
+            issues.append(MappingIssue(
+                "error",
+                f"{canonical}: 'nas' must be a relative POSIX folder path without empty, '.' or '..' components",
+            ))
+            continue
         nas_str = str(nas)
         previous = nas_seen.get(nas_str)
         if previous and previous != canonical:
@@ -70,6 +76,16 @@ def validate_system_mappings(mappings: dict[str, dict[str, object]]) -> list[Map
         nas_seen[nas_str] = canonical
 
     return issues
+
+
+def is_valid_nas_path(value: object) -> bool:
+    """Accept archive-relative paths, including explicitly mapped subpaths."""
+    return (
+        isinstance(value, str)
+        and bool(value.strip())
+        and "\\" not in value
+        and all(part not in ("", ".", "..") for part in value.split("/"))
+    )
 
 
 # ---------------------------------------------------------------------------

@@ -71,7 +71,7 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "arcade-analyze":
             run_arcade_analyze(config, system=getattr(args, "system", None) or "arcade")
         elif args.command == "mappings":
-            issues = run_mappings(config)
+            issues = run_mappings(config, check_nas=args.check_nas, require_present=args.require_present)
             if any(issue.level == "error" for issue in issues):
                 return 1
         elif args.command == "profiles":
@@ -92,6 +92,18 @@ def main(argv: list[str] | None = None) -> int:
             run_profile_modify(config, args.name, add=_parse_systems(args.systems) or [], remove=[])
         elif args.command == "profile-remove":
             run_profile_modify(config, args.name, add=[], remove=_parse_systems(args.systems) or [])
+        elif args.command in ("media-report", "scrape-media"):
+            from tools.media_report import parse_media_types, run_media_report
+            mappings = _load_configured_mappings(config)
+            options = dict(systems=_parse_systems(args.systems), types=parse_media_types(args.types))
+            if args.command == "media-report":
+                run_media_report(config, mappings, **options, details=args.details, json_output=args.json)
+            else:
+                from tools.scrape_media import run_scrape_media
+                if not run_scrape_media(config, mappings, **options, execute=args.execute,
+                                        lookup=args.lookup, limit=args.limit, refresh=args.refresh,
+                                        no_gamelist=args.no_gamelist, provider=args.provider, rom_file=args.rom):
+                    return 1
         elif args.command == "romm-sync":
             from core.romm_sync import run_romm_sync
             mappings = _load_configured_mappings(config)
@@ -156,7 +168,8 @@ def main(argv: list[str] | None = None) -> int:
             systems_arg = _parse_systems(args.systems)
             if not systems_arg:
                 roms_root = Path(str(config.get("paths", {}).get("roms", ""))).expanduser()
-                systems_arg = sorted(d.name for d in roms_root.iterdir() if d.is_dir()) if roms_root.exists() else []
+                systems_arg = sorted(key for key, row in mappings.items()
+                                     if (roms_root / str(row["nas"])).is_dir())
             run_gen_gamelist(config, systems_arg, mappings, dry_run=not args.execute)
         elif args.command == "gen-m3u":
             from tools.gen_m3u import run_gen_m3u
@@ -213,13 +226,13 @@ def main(argv: list[str] | None = None) -> int:
             dat_paths = [Path(d) for d in args.dats]
             run_dat_check(Path(args.folder), dat_paths, detail=args.detail, parents_only=args.parents_only)
         elif args.command == "fetch-media":
-            from tools.fetch_media import run_fetch_media
+            from tools.romm_media import run_romm_media
+            from tools.media_report import parse_media_types
             mappings = _load_configured_mappings(config)
             systems_arg = _parse_systems(args.systems)
-            if not systems_arg:
-                roms_root = Path(str(config.get("paths", {}).get("roms", ""))).expanduser()
-                systems_arg = sorted(d.name for d in roms_root.iterdir() if d.is_dir()) if roms_root.exists() else []
-            run_fetch_media(config, systems_arg, mappings, execute=args.execute)
+            if not run_romm_media(config, mappings, systems=systems_arg,
+                                   types=parse_media_types(args.types), execute=args.execute, rom_file=args.rom):
+                return 1
         elif args.command == "curate-report":
             from core.curate_report import run_curate_report
             mappings = _load_configured_mappings(config)
@@ -289,7 +302,9 @@ def build_parser() -> argparse.ArgumentParser:
     arcade_analyze_parser = subparsers.add_parser("arcade-analyze", help="Summarize arcade inventory records")
     arcade_analyze_parser.add_argument("--reports", metavar="DIR", help="Directory to save timestamped report file")
     arcade_analyze_parser.add_argument("--system", metavar="SYSTEM", default="arcade", help="Inventory system to analyse (default: arcade)")
-    subparsers.add_parser("mappings", help="Print and validate system mapping matrix")
+    mappings_parser = subparsers.add_parser("mappings", help="Print and validate system mapping matrix")
+    mappings_parser.add_argument("--check-nas", action="store_true", help="Read-only check of ROM folders against NAS mappings")
+    mappings_parser.add_argument("--require-present", action="store_true", help="With --check-nas, also fail for absent mapped systems")
     subparsers.add_parser("profiles", help="Print and validate device profiles")
     profile_parser = subparsers.add_parser("profile", help="Print one device profile in detail")
     profile_parser.add_argument("name", help="Profile name, for example r36s")
@@ -362,9 +377,27 @@ def build_parser() -> argparse.ArgumentParser:
     gen_gamelist_parser = subparsers.add_parser("gen-gamelist", help="Generate or update gamelist.xml for EmulationStation-compatible frontends (Batocera, ES-DE, EmuDeck)")
     gen_gamelist_parser.add_argument("--systems", metavar="SYSTEM,...", help="Only process these systems, comma-separated  (default: all)")
     gen_gamelist_parser.add_argument("--execute", action="store_true", help="Actually write gamelist.xml files  (default: dry run)")
-    fetch_media_parser = subparsers.add_parser("fetch-media", help="Download missing boxart/screenshot images from ROMM to NAS system folders (requires romm-sync)")
+    fetch_media_parser = subparsers.add_parser("fetch-media", help="Download missing ROMM media (default: covers and screenshots)")
+    fetch_media_parser.add_argument("--rom", metavar="PATH", help="One inventoried ROM: absolute path or path relative to the ROM root")
     fetch_media_parser.add_argument("--systems", metavar="SYSTEM,...", help="Only process these systems, comma-separated  (default: all)")
     fetch_media_parser.add_argument("--execute", action="store_true", help="Actually download files  (default: dry run)")
+    fetch_media_parser.add_argument("--types", default="image,screenshot", help="Comma-separated image,screenshot,marquee,video,manual")
+    media_report_parser = subparsers.add_parser("media-report", help="Offline audit of local media and gamelist references")
+    media_report_parser.add_argument("--systems", help="Canonical systems, comma-separated (default: all inventoried)")
+    media_report_parser.add_argument("--types", default="image,video,manual", help="Comma-separated image,screenshot,marquee,video,manual")
+    media_report_parser.add_argument("--details", action="store_true", help="Show each game's media status")
+    media_report_parser.add_argument("--json", action="store_true", help="Print a machine-readable report")
+    scrape_media_parser = subparsers.add_parser("scrape-media", help="Acquire missing media through ROMM (default: offline plan)")
+    scrape_media_parser.add_argument("--provider", choices=("romm", "screenscraper"), default="romm", help="Media provider (default: romm)")
+    scrape_media_parser.add_argument("--rom", metavar="PATH", help="One inventoried ROM: absolute path or path relative to the ROM root")
+    scrape_media_parser.add_argument("--systems", help="Canonical systems, comma-separated (default: all inventoried)")
+    scrape_media_parser.add_argument("--types", default="image,video,manual", help="Comma-separated image,screenshot,marquee,video,manual")
+    scrape_mode = scrape_media_parser.add_mutually_exclusive_group()
+    scrape_mode.add_argument("--execute", action="store_true", help="Query provider, download missing files and update gamelists")
+    scrape_mode.add_argument("--lookup", action="store_true", help="Read current provider availability without writing files/cache")
+    scrape_media_parser.add_argument("--limit", type=int, help="Maximum number of games needing media or text metadata")
+    scrape_media_parser.add_argument("--refresh", action="store_true", help="Refresh provider metadata/availability; never overwrite existing media")
+    scrape_media_parser.add_argument("--no-gamelist", action="store_true", help="Download media without updating XML")
     rename_media_parser = subparsers.add_parser("rename-media", help="Rename media files that have old ROM-set tags (e.g. '(E) [!]') to match current ROM naming")
     rename_media_parser.add_argument("--systems", metavar="SYSTEM,...", help="Only process these systems, comma-separated  (default: all)")
     rename_media_parser.add_argument("--media-folders", metavar="FOLDER,...", help="Media subfolder names to check, comma-separated  (default: images,videos,snap,boxart,wheel,...)")
@@ -470,7 +503,9 @@ def apply_overrides(config: dict[str, object], args: argparse.Namespace) -> None
         paths["profiles"] = args.profiles
 
 
-def run_mappings(config: dict[str, object]):
+def run_mappings(config: dict[str, object], *, check_nas: bool = False, require_present: bool = False):
+    if require_present and not check_nas:
+        raise ValueError("--require-present requires --check-nas")
     paths = config.get("paths", {})
     if not isinstance(paths, dict):
         raise ValueError("Config key 'paths' must be a mapping")
@@ -479,7 +514,24 @@ def run_mappings(config: dict[str, object]):
     mappings = load_system_mappings(mappings_path)
     layouts = _load_configured_layouts(config)
     issues = validate_system_mappings(mappings) + validate_layouts(layouts, mappings)
-    print_system_mappings(mappings, issues, layouts=layouts)
+    if check_nas:
+        from core.nas_layout import check_nas_layout, print_nas_layout_report
+        scan = config.get("scan") or {}
+        if not isinstance(scan, dict):
+            raise ValueError("Config key 'scan' must be a mapping")
+        excluded = scan.get("exclude_system_folders") or []
+        if not isinstance(excluded, list) or any(not isinstance(item, str) for item in excluded):
+            raise ValueError("scan.exclude_system_folders must be a list of folder names")
+        report = check_nas_layout(
+            str(paths["roms"]), mappings,
+            exclude_system_folders=excluded,
+            ignore_hidden=bool(scan.get("ignore_hidden", True)),
+            require_present=require_present,
+        )
+        issues += report.issues
+        print_nas_layout_report(report, issues)
+    else:
+        print_system_mappings(mappings, issues, layouts=layouts)
     return issues
 
 

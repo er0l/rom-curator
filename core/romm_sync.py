@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import json
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -205,11 +206,11 @@ def _flatten_rom(
     platform_slug = rom.get("platform_slug") or ""
     canonical_system = slug_to_canonical.get(platform_slug)
 
-    genres = _first(igdb.get("genres"), md.get("genres"), rom.get("genres")) or []
-    themes = _first(igdb.get("themes"), md.get("themes")) or []
-    modes = _first(igdb.get("game_modes"), md.get("game_modes")) or []
+    genres = _first(md.get("genres"), igdb.get("genres"), rom.get("genres")) or []
+    themes = _first(md.get("themes"), igdb.get("themes")) or []
+    modes = _first(md.get("game_modes"), igdb.get("game_modes")) or []
 
-    release = igdb.get("first_release_date") or rom.get("first_release_date")
+    release = md.get("first_release_date") or igdb.get("first_release_date") or rom.get("first_release_date")
 
     # summary is a top-level ROM field in ROMM's API, not nested in igdb_metadata
     summary = (
@@ -227,8 +228,8 @@ def _flatten_rom(
         or _dedupe_list(ss.get("companies") or [])
         or _dedupe_list(md.get("companies") or [])
     )
-    developer = "; ".join(companies) if companies else None
-    publisher = None  # indistinguishable from developers in ROMM's API
+    developer = _join_names(md.get("developers")) or ("; ".join(companies) if companies else None)
+    publisher = _join_names(md.get("publishers"))
 
     # Screenshots: ROMM returns relative paths in merged_screenshots
     screenshots = [
@@ -246,10 +247,9 @@ def _flatten_rom(
         # over the raw ROMM name.  For many arcade ROMs ROMM stores the
         # filename (e.g. '1942.zip') as the name; the IGDB/metadatum name
         # ('1942') is more useful for display.
-        "name": (
-            _first(igdb.get("name"), md.get("name"), rom.get("name"))
-        ),
-        "total_rating": igdb.get("total_rating"),
+        "name": (rom.get("name") if rom.get("name") not in (None, "", rom.get("fs_name"), _stem(rom.get("fs_name")))
+                 else _first(md.get("name"), igdb.get("name"), rom.get("name"))),
+        "total_rating": md.get("average_rating") if md.get("average_rating") is not None else igdb.get("total_rating"),
         "aggregated_rating": igdb.get("aggregated_rating"),
         "igdb_id": rom.get("igdb_id"),
         "is_identified": int(bool(rom.get("is_identified"))),
@@ -271,10 +271,19 @@ def _flatten_rom(
         "summary": summary,
         "developer": developer,
         "publisher": publisher,
-        "url_cover": rom.get("url_cover") or rom.get("path_cover_large") or None,
+        "url_cover": rom.get("path_cover_large") or rom.get("path_cover_small") or None,
         "url_screenshots": _join_urls(screenshots),
         "synced_at": synced_at,
+        "media_json": _media_json(rom),
+        "fs_path": rom.get("fs_path"),
+        "fs_size_bytes": rom.get("fs_size_bytes"),
+        "sha1_hash": rom.get("sha1_hash"),
     }
+
+
+def _media_json(rom: dict) -> str:
+    from core.romm_media import extract_media
+    return json.dumps(extract_media(rom))
 
 
 def _fetch_page(
@@ -285,7 +294,8 @@ def _fetch_page(
 ) -> tuple[list, int | None]:
     r = client.get(
         f"{romm_url}/api/roms",
-        params={"limit": limit, "offset": offset, "order_by": "id", "order_dir": "asc", "with_siblings": "true"},
+        params={"limit": limit, "offset": offset, "order_by": "id", "order_dir": "asc",
+                "with_siblings": "true", "with_provider_metadata": "true"},
         timeout=60,
     )
     if r.status_code == 401:

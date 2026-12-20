@@ -826,7 +826,7 @@ def _format_bytes(value: int) -> str:
 # Media subfolders scanned for assets (mirrors normalize-media FOLDER_MAP plus
 # the canonical Batocera output folders).
 _MEDIA_SUBDIRS: tuple[str, ...] = (
-    "images", "videos",
+    "images", "videos", "manuals", "pdfs",
     "boxart", "wheel", "marquee", "logos",
     "snap", "screenshots", "fanarts", "flyer", "cartart", "backcovers", "mixart",
 )
@@ -834,7 +834,7 @@ _MEDIA_SUBDIRS: tuple[str, ...] = (
 # Scraper suffixes appended between title and extension in the Batocera convention
 # (e.g. "Super Mario World-image.png", "1942-marquee.png").
 _MEDIA_SUFFIXES: frozenset[str] = frozenset({
-    "-image", "-thumb", "-marquee", "-video",
+    "-image", "-thumb", "-marquee", "-video", "-manual",
     "-fanart", "-cartart", "-backcover", "-screenshot", "-snap",
 })
 
@@ -876,7 +876,7 @@ def _media_matches(
         return True
     for suf in _MEDIA_SUFFIXES:
         if stem_l.endswith(suf):
-            if stem_l[: -len(suf)] in exported_titles:
+            if stem_l[: -len(suf)] in exported_titles or stem_l[: -len(suf)] in exported_stems:
                 return True
     return stem_l in exported_titles
 

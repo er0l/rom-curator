@@ -1,19 +1,7 @@
-"""Download missing scraped media from ROMM to NAS system folders.
+"""ROMM media download compatibility helpers.
 
-For each ROM that has media URLs stored in the inventory database (populated
-by romm-sync), checks whether the corresponding file already exists on disk
-and downloads it only if absent.
-
-Downloaded files are placed in the full-stem subfolder layout used by
-gen-gamelist:
-
-  images/{stem}.jpg        ← ROM cover image
-  screenshots/{stem}.jpg   ← First screenshot (index 0 only)
-
-Existing files are never overwritten. A small delay between requests avoids
-flooding the local ROMM HTTP server.
-
-Default behaviour is a dry run — pass --execute to actually write files.
+The CLI and run_fetch_media use the shared authenticated ROMM pipeline. The
+legacy fetch_media helper is retained for callers using its original stats API.
 """
 
 from __future__ import annotations
@@ -98,12 +86,16 @@ def fetch_media(
         db.initialize()
         rows = db.fetch_all(
             """
-            SELECT fs_stem, url_cover, url_screenshots
+            SELECT romm_id, fs_name, fs_stem, url_cover, url_screenshots
             FROM romm_roms
             WHERE canonical_system = ?
               AND (url_cover IS NOT NULL OR url_screenshots IS NOT NULL)
-            ORDER BY fs_stem
+            ORDER BY romm_id
             """,
+            (system,),
+        )
+        local_roms = db.fetch_all(
+            "SELECT filename, title, relative_path FROM roms WHERE system = ? ORDER BY relative_path",
             (system,),
         )
 
@@ -114,10 +106,31 @@ def fetch_media(
     pending_covers: list[tuple[str, Path]] = []      # (url, dest)
     pending_shots:  list[tuple[str, Path]] = []
 
+    # Prefer exact filenames, then stems, then inventory-parsed titles, as
+    # gamelist generation does. Pick one record per local ROM so multiple
+    # ROMM variants cannot schedule duplicate downloads to the same path.
+    by_filename = {}
+    by_stem = {}
     for row in rows:
-        stem = str(row["fs_stem"] or "")
-        if not stem:
+        if row["fs_name"]:
+            by_filename.setdefault(str(row["fs_name"]), row)
+        if row["fs_stem"]:
+            by_stem.setdefault(str(row["fs_stem"]), row)
+
+    seen_stems: set[str] = set()
+    for local in local_roms:
+        if not (roms_root / str(local["relative_path"])).is_file():
             continue
+        filename = str(local["filename"])
+        stem = Path(filename).stem
+        row = by_filename.get(filename)
+        if row is None:
+            row = by_stem.get(stem)
+        if row is None:
+            row = by_stem.get(str(local["title"]))
+        if row is None or stem in seen_stems:
+            continue
+        seen_stems.add(stem)
 
         # Cover
         cover_url = str(row["url_cover"] or "")
@@ -223,58 +236,11 @@ def run_fetch_media(
     *,
     execute: bool = False,
 ) -> None:
-    paths = config.get("paths", {})
-    if not isinstance(paths, dict):
-        raise ValueError("Config key 'paths' must be a mapping")
-
-    _load_env(config)
-
-    romm_config = config.get("romm") or {}
-    if not isinstance(romm_config, dict):
-        romm_config = {}
-
-    romm_url = str(os.environ.get("ROMM_URL") or romm_config.get("url") or "").rstrip("/")
-    if not romm_url:
-        raise ValueError("ROMM URL not configured. Add ROMM_URL=https://your-romm-instance to .env")
-
-    roms_root     = Path(str(paths["roms"])).expanduser()
-    database_path = Path(str(paths["database"])).expanduser()
-    delay         = float(romm_config.get("media_delay", 0.05))
-
-    if not database_path.exists():
-        raise FileNotFoundError(f"Inventory database not found: {database_path}")
-
-    console = Console() if Console else None
-
-    all_stats: list[FetchMediaStats] = []
-    for system in systems:
-        nas_folder = None
-        sys_meta = mappings.get(system, {})
-        if isinstance(sys_meta, dict) and sys_meta.get("nas"):
-            nas_folder = str(sys_meta["nas"])
-
-        folder_name = nas_folder or system
-        system_dir  = roms_root / folder_name
-        if not system_dir.is_dir():
-            if console:
-                console.print(f"[yellow]Warning:[/yellow] folder not found: {system_dir}")
-            else:
-                print(f"Warning: folder not found: {system_dir}")
-            continue
-
-        try:
-            stats = fetch_media(
-                system, roms_root, database_path, romm_url,
-                nas_folder=folder_name, delay=delay, execute=execute, console=console,
-            )
-            all_stats.append(stats)
-        except Exception as exc:
-            if console:
-                console.print(f"[red]ERROR[/red] {system}: {exc}")
-            else:
-                print(f"ERROR {system}: {exc}")
-
-    _print_report(all_stats, execute=execute, console=console)
+    # Keep the original entry point while using the shared authenticated pipeline.
+    from tools.romm_media import run_romm_media
+    if not run_romm_media(config, mappings, systems=systems or None,
+                           types=["image", "screenshot"], execute=execute):
+        raise ValueError("ROMM media acquisition completed with errors")
 
 
 def _print_report(
