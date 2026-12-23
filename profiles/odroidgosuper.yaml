@@ -24,17 +24,26 @@ controls:
   wheel: false
 
 include_systems:
-  - mame2003-plus
+  - amiga1200
+  - amiga500
+  - amigacd32
+  - atarist
+  - atomiswave
   - c64
   - cps1
   - cps2
   - cps3
+  - dos
   - dreamcast
+  - easyrpg
+  - fds
+  - gameandwatch
   - gamegear
   - gb
   - gba
   - gbc
   - lynx
+  - mame2003-plus
   - mastersystem
   - megacd
   - megadrive
@@ -47,8 +56,11 @@ include_systems:
   - ngpc
   - pcengine
   - pcenginecd
+  - pico8
   - psp
   - psx
+  - satellaview
+  - scummvm
   - sega32x
   - snes
   - supergrafx
