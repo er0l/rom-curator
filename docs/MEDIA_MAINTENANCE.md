@@ -7,6 +7,7 @@ Preview maintenance actions before changing existing media folders. For ownershi
 - [rename-media](#rename-media)
 - [normalize-media](#normalize-media)
 - [clean-media](#clean-media)
+- [cleanup-gamelist](#cleanup-gamelist)
 - [Ownership and cleanup limits](#ownership-and-cleanup-limits)
 
 ## rename-media
@@ -133,3 +134,43 @@ reconciliation engine. Media reported as unlinked can still belong to a live
 game. Review [the audit and safety boundaries](ROMM_MEDIA.md) and generate missing
 XML links before deciding what to remove. Removed files use the configured
 [recycle bin](ARCHIVE_MAINTENANCE.md#recycle-bin).
+
+## cleanup-gamelist
+
+Consolidate repeated `<game>` entries that point to the same ROM path. This
+changes XML only. It does not remove ROMs or media, identify duplicate ROM
+payloads, or fetch metadata.
+
+```bash
+./romcurator cleanup-gamelist --gamelist /mnt/storage/roms/gba/gamelist.xml --review /tmp/gba-duplicates.json
+```
+
+The preview merges identical data and fills missing fields from complementary
+entries. Custom elements, attributes, comments, folder entries and unrelated
+games are preserved. An entire duplicate group remains untouched when it has
+unresolved conflicting values, including personal play data.
+
+The optional review file contains every original entry and each conflict's
+`id`, `field`, and `values`. Write a separate JSON object choosing a zero-based
+value index for each conflict you have reviewed:
+
+```json
+{"conflict-id-from-the-review": 0}
+```
+
+Apply the reviewed choices with:
+
+```bash
+./romcurator cleanup-gamelist --gamelist /mnt/storage/roms/gba/gamelist.xml --resolutions /tmp/gba-choices.json --review /tmp/gba-resolved-review.json --execute
+```
+
+Review paths must be new files. Without `--resolutions`, execution consolidates
+only groups with no conflicting values. There is no automatic first/last-entry
+preference. Unknown or changed conflict IDs are rejected. The first entry's
+position and ROM path spelling are retained. XML is backed up in the system's
+`.curator-backups/` directory, and concurrent XML changes are refused. Reports
+may contain personal play history; keep them private. A saved report describes
+the plan, not proof of execution; inspect the command result and saved XML.
+
+After cleanup, rerun `gen-gamelist` or device reconciliation to enrich entries
+that were previously excluded because of duplicate paths.

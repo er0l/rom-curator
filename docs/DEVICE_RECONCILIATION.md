@@ -86,7 +86,7 @@ sizes are flagged as conflicts; equal-size existing assets are not content-hashe
 in this missing-only import. Full media replacement/quality comparison is deferred
 to a later delivery. Equal size does not imply identical content.
 
-Duplicate NAS XML paths require a separate reviewed consolidation; importing
+Duplicate NAS XML paths can be consolidated with [cleanup-gamelist](MEDIA_MAINTENANCE.md#cleanup-gamelist), with explicit review of conflicts; importing
 unrelated unambiguous games does not remove them. The regular `gen-gamelist` command will continue to refuse duplicate
 paths until they are resolved.
 

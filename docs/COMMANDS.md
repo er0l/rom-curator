@@ -52,6 +52,7 @@ They are also grouped under Menu > All tools by function. See the
 | [`media-report`](MEDIA.md) | Audit local media and XML references | None; `--json` prints JSON |
 | [`scrape-media`](MEDIA.md) | Plan or fetch missing media, using ROMM by default | Media/cache/XML with `--execute`; `--lookup` only checks availability |
 | [`fetch-media`](MEDIA.md#covers-and-screenshots) | Fetch ROMM covers/screenshots or explicit types | Media/cache/XML with `--execute` |
+| [`cleanup-gamelist`](MEDIA_MAINTENANCE.md#cleanup-gamelist) | Consolidate duplicate XML entries; review conflicting values | XML/backups with `--execute`; optional review JSON |
 | [`gen-gamelist`](MEDIA.md#gamelistxml-generation) | Refresh inventory, add ROM entries, link local media/cache, then fetch missing ROMM media/text | Inventory/cache/media/XML/backups with `--execute`; `--offline` disables ROMM |
 | [`rename-media`](MEDIA_MAINTENANCE.md) | Align media names with ROM filenames | Renames with `--execute` |
 | [`normalize-media`](MEDIA_MAINTENANCE.md) | Normalize supported media naming conventions | Renames with `--execute` |

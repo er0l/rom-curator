@@ -33,6 +33,7 @@ No capabilities have been removed, but guided coverage is not yet complete.
 | Game media | `media-report` | Workflow | media complete preview; detailed/JSON reports remain advanced |
 | Game media | `scrape-media` | Workflow | media complete; optional direct ScreenScraper flags remain advanced |
 | Game media | `fetch-media` | Workflow | media complete --types image,screenshot |
+| Game media | `cleanup-gamelist` | Advanced | Original CLI; preview and review JSON before applying |
 | Game media | `gen-gamelist` | Workflow | Same local-first pipeline as system-wide media complete; --offline disables ROMM |
 | Game media | `rename-media` | Advanced | Original CLI; no guided renaming form yet |
 | Game media | `normalize-media` | Advanced | Original CLI; no guided normalization form yet |

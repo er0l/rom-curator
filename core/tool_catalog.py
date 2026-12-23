@@ -34,6 +34,7 @@ TOOL_GROUPS: dict[str, tuple[Tool, ...]] = {
         Tool("media-report", "Audit local media and XML references", "media complete preview; detailed/JSON reports remain advanced", "Workflow"),
         Tool("scrape-media", "Fetch missing media and update XML", "media complete; optional direct ScreenScraper flags remain advanced", "Workflow"),
         Tool("fetch-media", "Fetch covers, screenshots or selected media types", "media complete --types image,screenshot", "Workflow"),
+        Tool("cleanup-gamelist", "Consolidate duplicate XML game entries with explicit conflict review", "Original CLI; preview and review JSON before applying"),
         Tool("gen-gamelist", "Add ROM entries, resolve local assets/cache, then fetch remaining ROMM media/text", "Same local-first pipeline as system-wide media complete; --offline disables ROMM", "Workflow"),
         Tool("rename-media", "Match old media names to ROM names", "Original CLI; no guided renaming form yet"),
         Tool("normalize-media", "Convert media folder/naming conventions", "Original CLI; no guided normalization form yet"),

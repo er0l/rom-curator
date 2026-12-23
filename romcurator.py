@@ -197,6 +197,11 @@ def main(argv: list[str] | None = None) -> int:
                 execute=args.execute,
                 mappings=_load_configured_mappings(config),
             )
+        elif args.command == "cleanup-gamelist":
+            from tools.cleanup_gamelist import run_cleanup
+            run_cleanup(Path(args.gamelist), execute=args.execute,
+                        review=Path(args.review) if args.review else None,
+                        resolutions=Path(args.resolutions) if args.resolutions else None)
         elif args.command == "gen-gamelist":
             from core.workflows import enrich_gamelists
             if not enrich_gamelists(config, _parse_systems(args.systems), execute=args.execute, offline=args.offline):
@@ -453,6 +458,11 @@ def build_parser() -> argparse.ArgumentParser:
              "Useful for sequels or franchise entries that ROMM incorrectly collapses "
              "under one igdb_id.  Also reads dedup.romm_skip_igdb_ids from config.yaml.",
     )
+    cleanup_parser = subparsers.add_parser("cleanup-gamelist", help="Consolidate duplicate XML game paths; unresolved conflicts are preserved")
+    cleanup_parser.add_argument("--gamelist", required=True, help="Path to an existing gamelist.xml")
+    cleanup_parser.add_argument("--review", help="Write detailed review JSON to a new file (contains original entries)")
+    cleanup_parser.add_argument("--resolutions", help="JSON object mapping reviewed conflict IDs to zero-based value indices")
+    cleanup_parser.add_argument("--execute", action="store_true", help="Apply resolved merges with XML backup (default: preview)")
     gen_gamelist_parser = subparsers.add_parser("gen-gamelist", help="Add missing ROM entries, link local media first, then fetch missing metadata/media from ROMM")
     gen_gamelist_parser.add_argument("--systems", metavar="SYSTEM,...", help="Only process these systems, comma-separated  (default: all)")
     gen_gamelist_parser.add_argument("--execute", action="store_true", help="Save XML and fetch remaining ROMM metadata/media when configured (default: offline preview)")
