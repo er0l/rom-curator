@@ -22,7 +22,7 @@ Current profiles:
 - `steamdeck.yaml`: Steam Deck LCD — EmuDeck, dual analogue + trackpads
 - `r36s.yaml`: R36S handheld — 640×480, dual analogue, 100 games/system cap
 - `r39max.yaml`: R39 Max handheld — 720×720 square screen, dual analogue
-- `odroidgosuper.yaml`: Odroid Go Super — 854×480, dual analogue
+- `odroidgosuper.yaml`: Odroid Go Super — UnofficialOS RK3326 layout, 854×480, dual analogue
 
 Print and validate all profiles:
 
@@ -111,3 +111,10 @@ Compatibility filters require `compat-import` to have been run first (see [compa
 See [arcade filtering](ARCADE.md) and [hardware compatibility](COMPATIBILITY.md)
 for the imports behind these rules. Preview the result with `explain` before
 [building an export manifest](EXPORTS.md).
+
+The Odroid Go Super profile uses `target: unofficialos`, based on the official
+RK3326 games-path table. Use canonical keys in profile lists: `msx`, `msx2plus`
+and `plus4`, even when NAS folders are `msx1`, `msx2+` and `cplus4`. The target
+layout handles device names. Systems missing a verified route are reported and
+skipped during a whole-profile sync; an explicit unsupported scope is refused.
+See [layout differences](NAS_LAYOUT.md#batocera-and-unofficialos).

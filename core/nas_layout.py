@@ -13,6 +13,10 @@ class NasLayoutReport:
     missing: list[str] = field(default_factory=list)
     ignored: list[str] = field(default_factory=list)
     issues: list[MappingIssue] = field(default_factory=list)
+    target: str | None = None
+    target_routes: dict[str, str] = field(default_factory=dict)
+    no_target_mapping: list[str] = field(default_factory=list)
+    support: list[str] = field(default_factory=list)
 
 
 def check_nas_layout(
@@ -22,6 +26,8 @@ def check_nas_layout(
     exclude_system_folders: list[str] | None = None,
     ignore_hidden: bool = True,
     require_present: bool = False,
+    target: str | None = None,
+    layout: dict[str, list[str]] | None = None,
 ) -> NasLayoutReport:
     """Check system boundaries without walking game contents or following links.
 
@@ -128,6 +134,18 @@ def check_nas_layout(
             ))
     except (OSError, ValueError) as exc:
         report.issues.append(MappingIssue("error", f"Cannot completely inspect NAS root '{root}': {exc}"))
+    if target is not None:
+        report.target = target
+        for nas in report.present:
+            canonical = owners[nas]
+            if canonical == "bios":
+                report.support.append(nas)
+                continue
+            aliases = (layout or {}).get(canonical, [])
+            if aliases:
+                report.target_routes[nas] = aliases[0]
+            else:
+                report.no_target_mapping.append(nas)
     return report
 
 
@@ -135,11 +153,32 @@ def print_nas_layout_report(report: NasLayoutReport, issues: list[MappingIssue])
     """Print a bounded summary and actionable errors, without a full alias matrix."""
     print(f"NAS layout check: {report.root}")
     print(f"Mapped folders present: {len(report.present)}; unavailable: {len(report.missing)}; ignored: {len(report.ignored)}")
+    if report.target:
+        aligned = sum(nas == alias for nas, alias in report.target_routes.items())
+        print(f"Target naming ({report.target}): {aligned} match; {len(report.target_routes) - aligned} routed; "
+              f"{len(report.no_target_mapping)} without a verified export mapping; {len(report.support)} support folders")
     for nas in report.present:
-        print(f"  OK  {nas}")
+        destination = report.target_routes.get(nas)
+        if nas in report.support:
+            print(f"  SUPPORT  {nas} — deploy separately from ROM systems")
+        elif nas in report.no_target_mapping:
+            print(f"  NO TARGET MAPPING  {nas} — retained on NAS; skipped for {report.target} export")
+        elif destination and destination != nas:
+            print(f"  ROUTE  {nas} -> {destination}")
+        else:
+            print(f"  OK  {nas}")
+    if report.target:
+        destinations: dict[str, list[str]] = {}
+        for nas, alias in report.target_routes.items():
+            destinations.setdefault(alias, []).append(nas)
+        for alias, sources in sorted(destinations.items()):
+            if len(sources) > 1:
+                print(f"  SHARED  {', '.join(sources)} -> {alias}; conflicting ROM/media paths are refused by device sync")
+        print("Target names describe configured export routes, not emulator or ROM-format compatibility.")
     for issue in issues:
-        print(f"{issue.level}: {issue.message}")
+        if issue.level != "info":
+            print(f"{issue.level}: {issue.message}")
     if report.missing:
         print("Absent mapped systems are optional unless --require-present is used.")
-    if not issues:
+    if not any(issue.level in ("error", "warning") for issue in issues):
         print("NAS mapping validation: OK")

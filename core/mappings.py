@@ -148,10 +148,12 @@ def validate_layouts(
                     continue
                 previous = alias_seen.get(alias)
                 if previous and previous != canonical:
+                    shared = alias == aliases[0] == entry[previous][0]
                     issues.append(MappingIssue(
-                        "warning",
-                        f"layouts/{target}.yaml: alias '{alias}' used by both "
-                        f"'{previous}' and '{canonical}'",
+                        "info" if shared else "warning",
+                        f"layouts/{target}.yaml: {'shared destination' if shared else 'alias'} '{alias}' used by both "
+                        f"'{previous}' and '{canonical}'" +
+                        ("; device sync refuses conflicting ROM/media paths" if shared else ""),
                     ))
                 alias_seen[alias] = canonical
     return issues

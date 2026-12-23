@@ -5,7 +5,7 @@ rom-curator indexes your archive, applies device profiles, maintains game media
 and gamelists, and transfers selected files to handhelds or other frontends.
 
 The NAS keeps one library. Device profiles select games and translate system
-folder names for targets such as Batocera, EmuDeck/Steam Deck and R36S.
+folder names for targets such as Batocera, UnofficialOS, EmuDeck/Steam Deck and R36S.
 
 For everyday use, open the guided menu with `./romcurator` after activating the
 virtual environment, or use the [three task workflows](docs/WORKFLOWS.md). Startup

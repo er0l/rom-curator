@@ -25,7 +25,7 @@ They are also grouped under Menu > All tools by function. See the
 | --- | --- | --- |
 | [`inventory`](INVENTORY.md) | Index ROM files, optionally scoped with `--systems` | SQLite inventory |
 | [`report`](INVENTORY.md) | Print library statistics | Timestamped report |
-| [`mappings`](SYSTEMS.md) | Print mappings; `--check-nas` checks actual folders | None |
+| [`mappings`](SYSTEMS.md) | Print mappings; `--check-nas` checks actual folders and target naming; `--target unofficialos` selects another layout | None |
 | [`scan-systems`](SYSTEMS.md) | Discover folders not covered by the mappings | None; prints discovery results |
 | [`compare-systems`](SYSTEMS.md) | Compare inventory systems with a profile | None |
 | [`folder-check`](SYSTEMS.md) | Compare filenames and sizes across two folders | None |

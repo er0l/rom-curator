@@ -19,6 +19,7 @@ can use `arcade/` on the NAS and `mame/` on a handheld.
 ```bash
 python3 romcurator.py mappings
 python3 romcurator.py mappings --check-nas
+python3 romcurator.py mappings --check-nas --target unofficialos
 python3 romcurator.py mappings --check-nas --require-present
 ```
 
@@ -26,6 +27,12 @@ The first command prints the mapping matrix. The NAS check compares actual folde
 with the mappings; `--require-present` also treats missing mapped folders as an
 error. See the [NAS layout catalog](NAS_LAYOUT.md) for the complete folder tree,
 media locations and validation workflow.
+
+The NAS check also compares naming with Batocera by default. `--target` selects
+another configured layout. Matching names, routed names, missing export mappings
+and support folders are reported separately; none of these naming differences
+requires renaming NAS directories. A missing export mapping means the tool has
+no verified destination, rather than proving an emulator cannot run that system.
 
 ### System extension rules
 
@@ -52,8 +59,10 @@ a different system — catching misplaced ROMs such as `.gbc` files inside `gb/`
 A system's `nas:` entry in `systems.yaml` can be a subpath like
 `arcade/mame2003-plus`. Inventory, export, and all other commands resolve it
 automatically. When scanning the parent system (`arcade`), its subpath child
-is skipped so files are never double-counted. The Batocera layout maps the
-child to `mame/mame2003-plus` so it lands in Batocera's expected subfolder.
+is skipped so files are never double-counted. The Batocera layout exports the
+child to `mame`, with selected parent/child entries merged into one gamelist.
+UnofficialOS instead uses `arcade`. These are shared destinations; device sync
+refuses conflicting ROM or media paths rather than overwriting one source.
 
 ### Folder-based systems
 

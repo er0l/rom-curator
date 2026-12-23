@@ -64,6 +64,34 @@ class WorkflowTests(unittest.TestCase):
     def save_profile(self):
         (self.profiles / "handheld.yaml").write_text(yaml.safe_dump(self.profile))
 
+    def test_explicit_scope_without_export_mapping_is_refused(self):
+        (self.mappings_dir / 'layouts/r36s.yaml').write_text('nes: [nes]\n')
+        with self.assertRaisesRegex(ValueError, 'No verified r36s export mapping for: snes'):
+            self.run_quiet(sync_device, self.config, 'handheld', ['snes'])
+        self.assertFalse(self.database.exists())
+
+    def test_real_layouts_merge_shared_frontend_gamelists(self):
+        repo = Path(__file__).resolve().parents[1]
+        for target, systems, alias in [('batocera', ('cps1', 'cps2'), 'fbneo'),
+                                       ('unofficialos', ('amiga500', 'amiga1200'), 'amiga')]:
+            with self.subTest(target=target):
+                for system in systems:
+                    folder = self.roms / system
+                    (folder / 'images').mkdir(parents=True)
+                    (folder / f'{system} Game (USA).zip').write_bytes(b'fixture ROM')
+                    (folder / 'images' / f'{system} Game (USA)-image.png').write_bytes(PNG)
+                    self.mappings[system] = {'nas': system}
+                (self.mappings_dir / 'systems.yaml').write_text(yaml.safe_dump(self.mappings))
+                shutil.copyfile(repo / f'mappings/layouts/{target}.yaml', self.mappings_dir / f'layouts/{target}.yaml')
+                self.profile.update(target=target, include_systems=list(systems))
+                self.save_profile()
+                self.assertTrue(self.run_quiet(sync_device, self.config, 'handheld', execute=True))
+                xml = ET.parse(self.device / alias / 'gamelist.xml')
+                self.assertEqual({g.findtext('path') for g in xml.findall('game')},
+                                 {f'./{system} Game (USA).zip' for system in systems})
+                for game in xml.findall('game'):
+                    self.assertTrue((self.device / alias / game.findtext('image')).is_file())
+
     def run_quiet(self, function, *args, **kwargs):
         with redirect_stdout(io.StringIO()):
             return function(*args, **kwargs)

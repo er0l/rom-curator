@@ -97,7 +97,7 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "arcade-analyze":
             run_arcade_analyze(config, system=getattr(args, "system", None) or "arcade")
         elif args.command == "mappings":
-            issues = run_mappings(config, check_nas=args.check_nas, require_present=args.require_present)
+            issues = run_mappings(config, check_nas=args.check_nas, require_present=args.require_present, target=args.target)
             if any(issue.level == "error" for issue in issues):
                 return 1
         elif args.command == "profiles":
@@ -372,6 +372,7 @@ def build_parser() -> argparse.ArgumentParser:
     mappings_parser = subparsers.add_parser("mappings", help="Print and validate system mapping matrix")
     mappings_parser.add_argument("--check-nas", action="store_true", help="Read-only check of ROM folders against NAS mappings")
     mappings_parser.add_argument("--require-present", action="store_true", help="With --check-nas, also fail for absent mapped systems")
+    mappings_parser.add_argument("--target", help="With --check-nas, compare device folder routes (default: batocera when configured)")
     subparsers.add_parser("profiles", help="Print and validate device profiles")
     profile_parser = subparsers.add_parser("profile", help="Print one device profile in detail")
     profile_parser.add_argument("name", help="Profile name, for example r36s")
@@ -571,9 +572,12 @@ def apply_overrides(config: dict[str, object], args: argparse.Namespace) -> None
         paths["profiles"] = args.profiles
 
 
-def run_mappings(config: dict[str, object], *, check_nas: bool = False, require_present: bool = False):
+def run_mappings(config: dict[str, object], *, check_nas: bool = False, require_present: bool = False,
+                 target: str | None = None):
     if require_present and not check_nas:
         raise ValueError("--require-present requires --check-nas")
+    if target and not check_nas:
+        raise ValueError("--target requires --check-nas")
     paths = config.get("paths", {})
     if not isinstance(paths, dict):
         raise ValueError("Config key 'paths' must be a mapping")
@@ -581,6 +585,8 @@ def run_mappings(config: dict[str, object], *, check_nas: bool = False, require_
     mappings_path = _resolve_config_path(config, str(mappings_path))
     mappings = load_system_mappings(mappings_path)
     layouts = _load_configured_layouts(config)
+    if target and target not in layouts:
+        raise ValueError(f"Unknown target layout '{target}'; choose from: {', '.join(sorted(layouts))}")
     issues = validate_system_mappings(mappings) + validate_layouts(layouts, mappings)
     if check_nas:
         from core.nas_layout import check_nas_layout, print_nas_layout_report
@@ -595,6 +601,8 @@ def run_mappings(config: dict[str, object], *, check_nas: bool = False, require_
             exclude_system_folders=excluded,
             ignore_hidden=bool(scan.get("ignore_hidden", True)),
             require_present=require_present,
+            target=target or ("batocera" if "batocera" in layouts else None),
+            layout=layouts.get(target or "batocera"),
         )
         issues += report.issues
         print_nas_layout_report(report, issues)

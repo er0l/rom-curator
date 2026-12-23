@@ -268,6 +268,14 @@ def sync_device(config: dict, name: str, systems: list[str] | None = None, *,
     available = selected_systems(profile, mappings)
     if systems and set(systems) - set(available):
         raise ValueError("Requested systems must be included in the device profile")
+    unsupported = [key for key in (systems or available)
+                   if not layouts.get(profile["target"], {}).get(key)]
+    if systems and unsupported:
+        raise ValueError(f"No verified {profile['target']} export mapping for: {', '.join(unsupported)}. "
+                         "Check mappings --check-nas --target " + profile["target"])
+    if unsupported:
+        print(f"Skipping systems without a verified {profile['target']} export mapping: {', '.join(unsupported)}")
+        available = [key for key in available if key not in unsupported]
     root = Path(config["paths"]["roms"])
     shared_arcade = "arcade" in mappings and (root / mappings["arcade"]["nas"]).is_dir()
     active = systems or [key for key in available if (root / mappings[key]["nas"]).is_dir()

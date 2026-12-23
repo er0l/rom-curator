@@ -240,7 +240,7 @@ model3:
   display: {orientation: mixed}
 
 msx:
-  nas: msx
+  nas: msx1
 
 msx2:
   nas: msx2
@@ -332,7 +332,7 @@ pgm2:
   nas: pgm2
 
 pico8:
-  nas: pico-8
+  nas: pico8
 
 plus4:
   nas: cplus4

@@ -3,7 +3,8 @@
 [Documentation index](README.md) · [Project overview](../README.md) · [System mappings](SYSTEMS.md)
 
 The NAS is the master library. Keep media with the ROM systems here and adapt
-names/paths during device export. ES-DE on Steam Deck needs a separate media
+names/paths during device export. Batocera is the default naming reference;
+UnofficialOS and ES-DE have their own export layouts. ES-DE on Steam Deck needs a separate media
 layout; other EmulationStation targets use paths in `gamelist.xml`.
 
 ## Source of truth
@@ -18,6 +19,41 @@ these aliases do not rename NAS folders.
 Examples: NAS `3ds/` exports to EmuDeck `n3ds/`, NAS `megadrive/` to `genesis/`.
 A valid system mapping does not imply every device supports that system. The
 `profiles` command validates profile configuration independently.
+
+## Batocera and UnofficialOS
+
+The NAS keeps Batocera-style names such as `megacd`, `jaguar`, `lynx`, `msx1`,
+`pico8`, `gx4000` and `cplus4`. Archive-specific folders such as `arcade` and
+`cps1`–`cps3` remain in place. Selecting a target adapts export destinations;
+it never moves or renames the source folders.
+
+| NAS folder | Batocera destination | UnofficialOS RK3326 destination |
+| --- | --- | --- |
+| amiga500 / amiga1200 | amiga500 / amiga1200 | amiga (shared) |
+| jaguar | jaguar | atarijaguar |
+| lynx | lynx | atarilynx |
+| megacd | megacd | megacd |
+| msx1 | msx1 | msx |
+| pico8 | pico8 | pico-8 |
+| dos | dos | pc |
+| neogeocd | neogeocd | neocd |
+| supergrafx | supergrafx | sgfx |
+| scummvm | scummvm | games |
+| arcade / arcade/mame2003-plus | mame (shared) | arcade (shared) |
+| cps1 / cps2 / cps3 | fbneo (shared) | cps1 / cps2 / cps3 |
+
+Shared destinations produce one filtered gamelist in `device sync`. Conflicting
+ROM/media paths stop the transfer. Folder routing does not convert arcade sets
+or select a compatible emulator/core: keep the existing compatibility and profile
+filters. BIOS files are support data and are not exported as a game system;
+Batocera expects its BIOS directory at `/userdata/bios`, beside `/userdata/roms`.
+Deploy BIOS separately. Device-specific ports and launch scripts also need review.
+
+The layouts record their source revisions: [Batocera system definitions](https://github.com/batocera-linux/batocera.linux/blob/b8b43eb4b29fd66782c3b5cc0f3b2d141dafcea3/package/batocera/emulationstation/batocera-es-system/es_systems.yml)
+and [UnofficialOS RK3326 games paths](https://github.com/RetroGFX/UnofficialOS/blob/226357964978ec6092c0759b8bac67d5ff24442b/documentation/PER_DEVICE_DOCUMENTATION/RK3326/SUPPORTED_EMULATORS_AND_CORES.md).
+UnofficialOS mappings cover that documented hardware family; other releases may
+differ. A system without a verified route is retained on the NAS and skipped by
+export. Explicitly requesting it with `device sync --systems` produces an error.
 
 ## Directory organization
 
@@ -115,6 +151,9 @@ python3 romcurator.py mappings
 # Compare the configured NAS root against mappings (read-only; no database needed)
 python3 romcurator.py mappings --check-nas
 
+# Compare routes for the Odroid running UnofficialOS
+python3 romcurator.py mappings --check-nas --target unofficialos
+
 # Use a different archive root
 python3 romcurator.py --roms ./roms-test mappings --check-nas
 
@@ -137,8 +176,9 @@ Mapped systems absent from your collection are counted as unavailable, not error
 unless `--require-present` is used. An inaccessible/missing root or zero recognized
 systems fails, helping catch unavailable NAS mounts. This check cannot prove that
 a partially populated root is the intended mount; verify mount health separately.
-Errors return exit status 1; warnings alone do not fail. No files or database rows
-are changed, and no provider is contacted.
+Errors return exit status 1; warnings alone do not fail. The target summary separates matching names, routed names, missing export mappings
+and support folders. Naming differences and missing target routes do not fail NAS
+validation. No files or database rows are changed, and no provider is contacted.
 
 The checker deliberately does not recurse through game/media contents or guess
 whether arbitrary folders within a mapped system are game folders or additional
@@ -221,7 +261,7 @@ Keep it synchronized with `mappings/systems.yaml`; the mapping tests check this.
 | `megaduck` | `megaduck/` |
 | `model2` | `model2/` |
 | `model3` | `model3/` |
-| `msx` | `msx/` |
+| `msx` | `msx1/` |
 | `msx2` | `msx2/` |
 | `msx2plus` | `msx2+/` |
 | `msxturbor` | `msxturbor/` |
@@ -246,7 +286,7 @@ Keep it synchronized with `mappings/systems.yaml`; the mapping tests check this.
 | `pcenginecd` | `pcenginecd/` |
 | `pcfx` | `pcfx/` |
 | `pgm2` | `pgm2/` |
-| `pico8` | `pico-8/` |
+| `pico8` | `pico8/` |
 | `plus4` | `cplus4/` |
 | `pokemini` | `pokemini/` |
 | `ports` | `ports/` |
