@@ -24,6 +24,7 @@ from core.dates import release_year
 from core.gamelist import write_gamelist
 from core.media import MEDIA_FOLDERS, MediaIndex, MediaState, inspect_media, path_key, read_gamelist, safe_path, valid_media
 from core.media_download import detect_format
+from core.payload_cache import PayloadHashCache, default_cache_path
 
 TEXT_FIELDS = ('name', 'desc', 'developer', 'publisher', 'genre', 'releasedate', 'rating', 'players')
 MEDIA_FIELDS = ('image', 'thumbnail', 'marquee', 'video', 'manual', 'screenshot', 'fanart')
@@ -103,7 +104,8 @@ def normalize_text(field: str, value: str) -> str:
     return value
 
 
-def plan_gba(nas: Path, device: Path, aliases: list[str], *, progress=print) -> tuple[dict, ET.Element, ET.Element]:
+def plan_gba(nas: Path, device: Path, aliases: list[str], *, progress=print,
+             payload_cache: PayloadHashCache | None = None) -> tuple[dict, ET.Element, ET.Element]:
     """Build an incoming-only plan without changing files or the inventory DB."""
     roots = [safe_path(device, alias) for alias in aliases if safe_path(device, alias).is_dir()]
     if len(roots) != 1:
@@ -165,6 +167,8 @@ def plan_gba(nas: Path, device: Path, aliases: list[str], *, progress=print) -> 
         return [key] if key in live else by_stem.get((Path(key).parent.as_posix(), Path(key).stem), [])
     claims = Counter(c[0] for key in device_entries if len(c := candidate_keys(key)) == 1)
     hash_cache = {}
+    def payload_digest(path: Path) -> str:
+        return payload_cache.digest(path, rom_digest) if payload_cache else rom_digest(path)
     last_update = monotonic()
     for number, (key, game) in enumerate(device_entries.items(), 1):
         if number == 1 or number % 25 == 0 or monotonic() - last_update >= 3:
@@ -183,9 +187,9 @@ def plan_gba(nas: Path, device: Path, aliases: list[str], *, progress=print) -> 
         try:
             try:
                 source_sig, target_sig = signature(source_rom), signature(target_rom)
-                source_hash = rom_digest(source_rom)
+                source_hash = payload_digest(source_rom)
                 if target_key not in hash_cache:
-                    hash_cache[target_key] = rom_digest(target_rom)
+                    hash_cache[target_key] = payload_digest(target_rom)
             except (ValueError, OSError) as exc:
                 # Identity is unverified: skip before staging any of this game's data.
                 plan['errors'].append({'game': key, 'field': 'ROM', 'reason': str(exc),
@@ -277,6 +281,8 @@ def plan_gba(nas: Path, device: Path, aliases: list[str], *, progress=print) -> 
     if xml_digests != [digest(nas_xml), digest(device_xml)]:
         raise ValueError('Gamelist changed during inspection; rerun the preview')
     plan['counts'] = {key: len(plan[key]) for key in ('matched', 'fills', 'media', 'conflicts', 'unmatched', 'personal', 'retained_media', 'errors')}
+    if payload_cache:
+        plan['hash_cache'] = payload_cache.summary()
     return plan, original, staged
 
 
@@ -321,7 +327,8 @@ def apply_plan(plan: dict, original: ET.Element, staged: ET.Element) -> bool:
 
 
 def run_reconciliation(config: dict, name: str, systems: list[str] | None, *, dest: str | None,
-                       execute: bool = False, report: str | None = None) -> bool:
+                       execute: bool = False, report: str | None = None,
+                       rehash: bool = False, no_hash_cache: bool = False) -> bool:
     from core.workflows import configured, definitions
     from core.profiles import load_profiles, selected_systems, validate_profile
     config = configured(config)
@@ -358,7 +365,17 @@ def run_reconciliation(config: dict, name: str, systems: list[str] | None, *, de
         output = Path(config['paths']['reports']) / ('device-reconcile-' + datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ') + '.json')
     if output and output.exists():
         raise ValueError('Report already exists; select a new path')
-    plan, original, staged = plan_gba(nas, device, layouts[profile['target']].get('gba', []))
+    cache_path = None if no_hash_cache else Path(config['paths'].get('payload_hash_cache', default_cache_path()))
+    if cache_path is not None:
+        cache_path = cache_path.expanduser().absolute()
+        if cache_path.resolve().is_relative_to(root.resolve()) or cache_path.resolve().is_relative_to(device.resolve()):
+            raise ValueError('Payload hash cache must be outside NAS/device ROM roots')
+    print(f"Hash cache: {cache_path or 'disabled'}" + (' (forced rehash)' if rehash else ''), flush=True)
+    with PayloadHashCache(cache_path, rehash=rehash) as payload_cache:
+        plan, original, staged = plan_gba(nas, device, layouts[profile['target']].get('gba', []),
+                                          payload_cache=payload_cache)
+    stats = plan['hash_cache']
+    print(f"Payload hashes: {stats['hits']} reused; {stats['hashed']} freshly calculated", flush=True)
     plan['profile'] = name
     plan['status'] = 'preview'
     if output:

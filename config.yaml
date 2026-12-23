@@ -6,6 +6,8 @@ paths:
   recycle_bin: /mnt/storage/recycle_bin
   mappings: mappings/systems.yaml
   profiles: profiles
+  # Optional local payload hash cache outside ROM roots; otherwise uses XDG_CACHE_HOME or ~/.cache.
+  # payload_hash_cache: /var/cache/rom-curator/payload-hashes.sqlite
 
 scan:
   incremental: true

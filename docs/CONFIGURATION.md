@@ -41,6 +41,12 @@ scan:
   excluded_extensions: config/excluded_extensions.yaml
 ```
 
+Device reconciliation caches verified ROM payload hashes locally under
+`$XDG_CACHE_HOME/rom-curator/` or `~/.cache/rom-curator/`. To override this, set
+`paths.payload_hash_cache` to a dedicated SQLite file outside both NAS/device ROM
+roots. Preview runs populate it too; `--no-hash-cache` disables cache access and
+`--rehash` forces fresh reads. See [payload caching](DEVICE_RECONCILIATION.md#reusing-verified-payload-hashes).
+
 Review the comments in `config.yaml` for parsing flags, ROMM pagination/download
 limits, direct ScreenScraper settings and cross-title deduplication exceptions.
 ROMM's server-side `config.yml` is a separate file; see [ROMM media setup](ROMM_MEDIA.md).

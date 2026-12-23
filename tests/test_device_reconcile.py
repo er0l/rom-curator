@@ -48,6 +48,7 @@ class ReconciliationTests(unittest.TestCase):
         (profiles / 'handheld.yaml').write_text('name: handheld\ntarget: unofficialos\ninclude_systems: [gba]\n')
         self.config = {'_config_dir': str(self.root), 'paths': {'roms': str(self.nas.parent),
                        'database': str(self.root / 'index.sqlite'), 'reports': str(self.root / 'reports'),
+                       'payload_hash_cache': str(self.root / 'cache/payloads.sqlite'),
                        'mappings': str(mappings / 'systems.yaml'), 'profiles': str(profiles)}}
 
     def plan(self):
@@ -258,6 +259,27 @@ class ReconciliationTests(unittest.TestCase):
         self.assertEqual(result, 0)
         self.assertEqual(self.snapshot(self.nas), before)
         self.assertEqual(json.loads(report.read_text())['status'], 'preview')
+
+    def test_persistent_cache_reuses_preview_for_execution_and_rehash_bypasses(self):
+        with redirect_stdout(io.StringIO()):
+            run_reconciliation(self.config, 'handheld', ['gba'], dest=str(self.card.parent))
+            with patch('core.device_reconcile.rom_digest', side_effect=AssertionError('Should reuse hashes')):
+                run_reconciliation(self.config, 'handheld', ['gba'], dest=str(self.card.parent), execute=True)
+            with patch('core.device_reconcile.rom_digest', wraps=rom_digest) as hashing:
+                run_reconciliation(self.config, 'handheld', ['gba'], dest=str(self.card.parent), rehash=True)
+                self.assertEqual(hashing.call_count, 2)
+        self.assertTrue(Path(self.config['paths']['payload_hash_cache']).is_file())
+
+    def test_no_cache_preview_and_cli_rehash(self):
+        with redirect_stdout(io.StringIO()):
+            run_reconciliation(self.config, 'handheld', ['gba'], dest=str(self.card.parent), no_hash_cache=True)
+        self.assertFalse(Path(self.config['paths']['payload_hash_cache']).exists())
+        configuration = self.root / 'cache-config.yaml'
+        configuration.write_text(yaml.safe_dump(self.config))
+        with redirect_stdout(io.StringIO()), patch('core.device_reconcile.rom_digest', wraps=rom_digest) as hashing:
+            self.assertEqual(main(['--config', str(configuration), 'device', 'sync', 'handheld',
+                                   '--systems', 'gba', '--dest', str(self.card.parent), '--reconcile', '--rehash']), 0)
+            self.assertEqual(hashing.call_count, 2)
 
     def test_menu_import_previews_and_requires_execute_confirmation(self):
         from core.menu import run_menu

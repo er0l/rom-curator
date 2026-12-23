@@ -92,10 +92,11 @@ def main(argv: list[str] | None = None) -> int:
                         raise ValueError('Bootstrap reconciliation uses the device ROM root only')
                     from core.device_reconcile import run_reconciliation
                     success = run_reconciliation(config, args.name, _parse_systems(args.systems),
-                                                 execute=args.execute, dest=args.dest, report=args.reconcile_report)
+                                                 execute=args.execute, dest=args.dest, report=args.reconcile_report,
+                                                 rehash=args.rehash, no_hash_cache=args.no_hash_cache)
                 else:
-                    if args.reconcile_report:
-                        raise ValueError('--reconcile-report requires --reconcile')
+                    if args.reconcile_report or args.rehash or args.no_hash_cache:
+                        raise ValueError('--reconcile-report, --rehash and --no-hash-cache require --reconcile')
                     success = sync_device(config, args.name, _parse_systems(args.systems), execute=args.execute,
                                           dest=args.dest, media_dest=args.media_dest, gamelists_dest=args.gamelists_dest)
             return 0 if success else 1
@@ -377,6 +378,9 @@ def build_parser() -> argparse.ArgumentParser:
     device_sync.add_argument("--execute", action="store_true", help="Apply the workflow: update device, or import NAS values with --reconcile (default: preview)")
     device_sync.add_argument("--reconcile", action="store_true", help="GBA bootstrap: verify ROM payloads and import missing NAS metadata/media; no device writes or deletions")
     device_sync.add_argument("--reconcile-report", metavar="PATH", help="Save detailed bootstrap reconciliation JSON outside both ROM roots")
+    payload_mode = device_sync.add_mutually_exclusive_group()
+    payload_mode.add_argument("--rehash", action="store_true", help="With --reconcile, reread all matched ROM payloads and refresh cached hashes")
+    payload_mode.add_argument("--no-hash-cache", action="store_true", help="With --reconcile, hash directly without reading or writing the persistent cache")
     inventory_parser = subparsers.add_parser("inventory", help="Scan ROM archive into SQLite inventory")
     inventory_parser.add_argument("--systems", metavar="SYSTEM,...", help="Only scan these system folders, comma-separated  (default: full archive)")
     report_parser = subparsers.add_parser("report", help="Print inventory report and save timestamped file")

@@ -18,8 +18,8 @@ The profile must include canonical `gba` and select the correct device layout.
 
 This mode does not scan/update the inventory database, contact ROMM, copy ROMs,
 write device files or infer deletions. It can read a card exposed read-only to the
-process. Each matched ROM's uncompressed GBA payload is SHA-256 verified on both
-sides. ZIP compression and internal member filenames may differ; the archive must
+process. Each matched ROM's uncompressed GBA payload is SHA-256 compared on both
+sides, using cached digests for unchanged files when available. ZIP compression and internal member filenames may differ; the archive must
 contain exactly one `.gba` member, up to 64 MiB. Raw `.gba` and ZIP representations
 can match by an otherwise exact relative filename stem. Parsed display titles
 and regional tags are not used for fuzzy association.
@@ -35,10 +35,49 @@ To retain a detailed JSON review, choose a new report path outside both ROM root
   --reconcile-report /tmp/gba-review.json
 ```
 
-An explicit report is the only file written by this preview. Existing report
-files are not overwritten. Reports include full metadata candidates, conflicts,
+Preview writes the local payload hash cache and, if requested, a review report.
+Use `--no-hash-cache` to prevent cache reads and writes. Existing report files
+are not overwritten. Reports include full metadata candidates, conflicts,
 verified associations and content hashes; keep them private if play history is
 sensitive.
+
+## Reusing verified payload hashes
+
+Successful ROM payload hashes persist between runs in
+`$XDG_CACHE_HOME/rom-curator/payload-hashes.sqlite`, or
+`~/.cache/rom-curator/payload-hashes.sqlite` when XDG_CACHE_HOME is unset or not
+absolute. The cache belongs to the current machine and user; laptop and NAS runs
+normally have separate caches. Preview also populates it, so a subsequent execute
+can reuse the hashes. Existing JSON reports are not imported into the cache: the
+first run after upgrading still performs a full read.
+
+Reuse requires the same absolute file path, filesystem device ID, inode, size,
+modification time and change time, plus the current payload-format version.
+Changes or replacements trigger fresh hashing. Only successful, stable reads are
+cached; damaged archives are retried and reported on later runs. Entries commit
+as each file is verified, so completed hashes survive an interrupted preview.
+The console prints reused and freshly calculated **file** counts, and the review
+report includes a `hash_cache` summary. Metadata/media checks still run normally.
+
+To force full payload reads and refresh the cache:
+
+```bash
+./romcurator device sync odroidgosuper --systems gba \
+  --dest /run/media/erol/STORAGE/games-internal/roms --reconcile --rehash
+```
+
+For a run that does not access the cache, use `--no-hash-cache` instead. Both
+options require `--reconcile` and cannot be combined. File stats are a performance
+heuristic, not proof that content has not changed. Use `--rehash` when diagnosing
+corruption or whenever you need a fresh content comparison. Cache failures produce
+a warning and fall back to direct hashing.
+
+An optional `paths.payload_hash_cache` in `config.local.yaml` overrides the cache
+location. Keep it local and outside both ROM roots. Relative paths are resolved
+against the configuration directory. The cache is disposable and is created
+with private file permissions; it does not establish a device synchronization
+baseline. Existing checks for concurrent ROM/XML changes still apply before an
+import.
 
 ## Apply missing NAS values
 
