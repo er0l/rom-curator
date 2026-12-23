@@ -93,6 +93,34 @@ class ReconciliationTests(unittest.TestCase):
         self.assertEqual(plan['counts']['fills'], 0)
         self.assertEqual(plan['conflicts'][0]['field'], 'ROM')
 
+    def test_formatting_differences_are_reported_separately_without_xml_changes(self):
+        nas = ET.fromstring(self.nas_xml)
+        device = ET.fromstring(self.card_xml)
+        for root, rating, desc in ((nas, '0.00', 'Same text\nwith whitespace'),
+                                   (device, '0', 'Same text with   whitespace')):
+            game = root.find('game')
+            ET.SubElement(game, 'rating').text = rating
+            existing = game.find('desc')
+            if existing is None:
+                existing = ET.SubElement(game, 'desc')
+            existing.text = desc
+        ET.ElementTree(nas).write(self.nas / 'gamelist.xml')
+        ET.ElementTree(device).write(self.card / 'gamelist.xml')
+        before = self.snapshot(self.root)
+        plan, _, staged = self.plan()
+        self.assertEqual(plan['counts']['formatting_equivalent'], 2)
+        self.assertFalse(any(x['field'] in ('rating', 'desc') for x in plan['conflicts']))
+        self.assertEqual(staged.findtext('game/rating'), '0.00')
+        self.assertEqual(staged.findtext('game/desc'), 'Same text\nwith whitespace')
+        self.assertEqual(self.snapshot(self.root), before)
+
+    def test_substantive_metadata_differences_remain_conflicts(self):
+        from core.device_reconcile import equivalent_text
+        self.assertFalse(equivalent_text('rating', '0.7', '0.8'))
+        self.assertFalse(equivalent_text('rating', 'NaN', 'NaN'))
+        self.assertFalse(equivalent_text('name', 'Game USA', 'Game Europe'))
+        self.assertFalse(equivalent_text('releasedate', '20030101T000000', '20031002T000000'))
+
     def test_corrupt_deflate_on_either_side_is_reported_and_other_games_continue(self):
         for corrupt_folder in (self.nas, self.card):
             with self.subTest(side=corrupt_folder.name):

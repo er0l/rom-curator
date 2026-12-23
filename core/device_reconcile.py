@@ -8,6 +8,7 @@ from collections import Counter
 from contextlib import contextmanager
 from copy import deepcopy
 from datetime import datetime, timezone
+from decimal import Decimal, InvalidOperation
 import hashlib
 import io
 import json
@@ -104,6 +105,17 @@ def normalize_text(field: str, value: str) -> str:
     return value
 
 
+def equivalent_text(field: str, left: str, right: str) -> bool:
+    """Ignore presentation-only differences without changing stored values."""
+    if field == 'rating':
+        try:
+            a, b = Decimal(left), Decimal(right)
+            return a.is_finite() and b.is_finite() and a == b
+        except InvalidOperation:
+            return False
+    return ' '.join(left.split()) == ' '.join(right.split())
+
+
 def plan_gba(nas: Path, device: Path, aliases: list[str], *, progress=print,
              payload_cache: PayloadHashCache | None = None) -> tuple[dict, ET.Element, ET.Element]:
     """Build an incoming-only plan without changing files or the inventory DB."""
@@ -139,7 +151,7 @@ def plan_gba(nas: Path, device: Path, aliases: list[str], *, progress=print,
     plan = {'version': 1, 'mode': 'gba-bootstrap-import', 'created_at': datetime.now(timezone.utc).isoformat(),
             'nas_root': str(nas), 'device_root': str(source), 'xml_digests': xml_digests,
             'matched': [], 'fills': [], 'media': [], 'conflicts': [], 'unmatched': [],
-            'personal': [], 'retained_media': [], 'errors': [], 'counts': {}}
+            'personal': [], 'retained_media': [], 'formatting_equivalent': [], 'errors': [], 'counts': {}}
     for key, games in nas_groups.items():
         if len(games) > 1:
             plan['conflicts'].append({'game': key, 'field': 'NAS XML', 'reason': 'duplicate NAS entries preserved; association excluded'})
@@ -218,7 +230,8 @@ def plan_gba(nas: Path, device: Path, aliases: list[str], *, progress=print,
                         element = ET.SubElement(target, field)
                     element.text = value
                 elif value and old and value != old:
-                    plan['conflicts'].append({'game': key, 'field': field, 'nas': old, 'device': value})
+                    category = 'formatting_equivalent' if equivalent_text(field, old, value) else 'conflicts'
+                    plan[category].append({'game': key, 'field': field, 'nas': old, 'device': value})
             for field in PERSONAL_FIELDS:
                 value = (game.findtext(field) or '').strip()
                 if value and value != (target.findtext(field) or '').strip():
@@ -280,7 +293,7 @@ def plan_gba(nas: Path, device: Path, aliases: list[str], *, progress=print,
             raise ValueError(f'Cannot safely reconcile {key}: {exc}') from exc
     if xml_digests != [digest(nas_xml), digest(device_xml)]:
         raise ValueError('Gamelist changed during inspection; rerun the preview')
-    plan['counts'] = {key: len(plan[key]) for key in ('matched', 'fills', 'media', 'conflicts', 'unmatched', 'personal', 'retained_media', 'errors')}
+    plan['counts'] = {key: len(plan[key]) for key in ('matched', 'fills', 'media', 'conflicts', 'unmatched', 'personal', 'retained_media', 'formatting_equivalent', 'errors')}
     if payload_cache:
         plan['hash_cache'] = payload_cache.summary()
     return plan, original, staged

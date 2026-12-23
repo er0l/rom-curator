@@ -91,7 +91,10 @@ of data:
 
 - Text: name, description, developer, publisher, genre, release date, rating and
   players. Existing nonempty values are retained; differences appear in the report.
-  Invalid incoming dates/ratings are reported and skipped.
+  Invalid incoming dates/ratings are reported and skipped. Numerically equal
+  ratings (such as `0` and `0.00`) and whitespace-only text differences appear
+  under `formatting_equivalent`, rather than as conflicts; stored values stay
+  unchanged.
 - Media: image, thumbnail, marquee, screenshot, video, manual and fanart. Valid
   existing NAS media takes priority, including unlinked full-stem assets. New
   imports use the NAS ROM stem and actual file format; files are never overwritten.
