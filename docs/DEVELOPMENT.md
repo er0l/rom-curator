@@ -61,3 +61,10 @@ new commands from [the command reference](COMMANDS.md), and update
 [the documentation index](README.md). Check links and command examples against
 the current parser. [SCRAPING_PLAN.md](../SCRAPING_PLAN.md) is historical design
 context; the media guides describe current behavior and remaining limits.
+
+GBA incoming bootstrap reconciliation lives in
+[core/device_reconcile.py](../core/device_reconcile.py). It compares SHA-256
+GBA payload identities, stages missing NAS fields/media, and publishes backed-up
+XML plus a JSON outcome report. This mode does not update inventory or establish
+a bidirectional-sync baseline. Tests cover compressed/raw equivalence, concurrent
+changes, duplicate ownership, path safety, preserved conflicts and idempotency.

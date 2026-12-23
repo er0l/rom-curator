@@ -1,0 +1,104 @@
+# Import device metadata and media into the NAS
+
+[Documentation index](README.md) · [Device transfer](DEVICE_SYNC.md) · [Everyday workflows](WORKFLOWS.md)
+
+The first reconciliation delivery supports **GBA bootstrap imports from a local
+mounted card**. It fills missing NAS metadata and media while preserving the
+card. It does not implement the full bidirectional workflow yet.
+
+## Preview GBA
+
+Run on the machine where the card is mounted and the NAS ROM root is accessible.
+The profile must include canonical `gba` and select the correct device layout.
+
+```bash
+./romcurator device sync odroidgosuper --systems gba \
+  --dest /run/media/erol/STORAGE/games-internal/roms --reconcile
+```
+
+This mode does not scan/update the inventory database, contact ROMM, copy ROMs,
+write device files or infer deletions. It can read a card exposed read-only to the
+process. Each matched ROM's uncompressed GBA payload is SHA-256 verified on both
+sides. ZIP compression and internal member filenames may differ; the archive must
+contain exactly one `.gba` member, up to 64 MiB. Raw `.gba` and ZIP representations
+can match by an otherwise exact relative filename stem. Parsed display titles
+and regional tags are not used for fuzzy association.
+
+The first hash pass can take time over a network mount. Progress appears periodically while game entries are checked. The preview examines existing live NAS XML entries; it does not
+add unlisted NAS ROMs or import unmatched ROMs from the device.
+
+To retain a detailed JSON review, choose a new report path outside both ROM roots:
+
+```bash
+./romcurator device sync odroidgosuper --systems gba \
+  --dest /run/media/erol/STORAGE/games-internal/roms --reconcile \
+  --reconcile-report /tmp/gba-review.json
+```
+
+An explicit report is the only file written by this preview. Existing report
+files are not overwritten. Reports include full metadata candidates, conflicts,
+verified associations and content hashes; keep them private if play history is
+sensitive.
+
+## Apply missing NAS values
+
+```bash
+./romcurator device sync odroidgosuper --systems gba \
+  --dest /run/media/erol/STORAGE/games-internal/roms --reconcile --execute
+```
+
+The workflow recomputes the comparison, then imports only missing approved kinds
+of data:
+
+- Text: name, description, developer, publisher, genre, release date, rating and
+  players. Existing nonempty values are retained; differences appear in the report.
+  Invalid incoming dates/ratings are reported and skipped.
+- Media: image, thumbnail, marquee, screenshot, video, manual and fanart. Valid
+  existing NAS media takes priority, including unlinked full-stem assets. New
+  imports use the NAS ROM stem and actual file format; files are never overwritten.
+  Individual incoming media files are limited to 256 MiB.
+- Favorites, play counts and last-played values are reported but not imported.
+  All device files and its XML remain unchanged.
+
+The NAS XML is merged in memory and published atomically with an automatic backup
+under `.curator-backups/`. Paths are rewritten to NAS-relative references. Existing
+custom fields, missing-ROM entries and unrelated XML are preserved. Concurrent
+XML/ROM changes stop the import; source media is hashed again while copying.
+
+A saved execution report is created in `paths.reports` by default. Its `status`
+indicates `complete`, `failed` or an interrupted operation still marked `preview`.
+`counts` describes the proposed actions; a completed report confirms they were
+applied, while a failed report must be checked for partial media publication.
+Re-running a successful import proposes no duplicate fills or copies.
+
+Media is published before XML. If an error happens after some media copies, the
+report lists `published_media`; those files may be unlinked until a retry. The
+NAS XML backup/expected-original guard protects existing XML. This is not a
+cross-filesystem transaction or a complete undo facility.
+
+## What remains for review
+
+Duplicate NAS paths are retained and excluded from association rather than silently
+merged. Duplicate device paths, malformed XML and unsafe/symlink paths stop the
+inspection. Missing card ROMs and filename/identity mismatches are reported without
+any removal decision. Existing NAS media is retained and listed under `retained_media`. Different
+sizes are flagged as conflicts; equal-size existing assets are not content-hashed
+in this missing-only import. Full media replacement/quality comparison is deferred
+to a later delivery. Equal size does not imply identical content.
+
+Duplicate NAS XML paths require a separate reviewed consolidation; importing
+unrelated unambiguous games does not remove them. The regular `gen-gamelist` command will continue to refuse duplicate
+paths until they are resolved.
+
+## Guided menu and next deliveries
+
+Run `./romcurator`, choose **Prepare or update a device**, select the profile and
+choose **Import GBA metadata/media**. The menu previews before its normal explicit
+execution confirmation. Outgoing export remains a separate operation.
+
+Full bidirectional sync is still planned: device registration, acknowledged
+per-item baselines, nonempty field-conflict choices, ROM additions, restores,
+per-device exclusions, confirmed NAS recycling and undo. This bootstrap import
+creates a provenance report, **not** a successful-sync baseline. Do not infer past
+deletions from current NAS/card differences. Other systems and SSH device sources
+are not supported by this first delivery.

@@ -51,13 +51,18 @@ def run_menu(config: dict) -> int:
                 name = input("Device profile (blank to cancel): ").strip()
                 if not name:
                     continue
-                options = {"systems": _systems(input("Systems [all present profile systems]: "))}
+                reconcile = input("Operation: 1 update device, 2 import GBA metadata/media [1]: ").strip() == "2"
+                options = {"systems": ["gba"] if reconcile else _systems(input("Systems [all present profile systems]: "))}
                 options["dest"] = input("ROM destination [saved profile destination]: ").strip() or None
                 frontend = (profiles.get(name) or {}).get("frontend") or {}
-                if frontend.get("kind", "es-de" if (profiles.get(name) or {}).get("target") == "emudeck" else "emulationstation") == "es-de":
+                if not reconcile and frontend.get("kind", "es-de" if (profiles.get(name) or {}).get("target") == "emudeck" else "emulationstation") == "es-de":
                     options["media_dest"] = input("ES-DE downloaded_media root [saved profile destination]: ").strip() or None
                     options["gamelists_dest"] = input("ES-DE gamelists root [saved profile destination]: ").strip() or None
-                action = lambda execute: sync_device(config, name, execute=execute, **options)
+                if reconcile:
+                    from core.device_reconcile import run_reconciliation
+                    action = lambda execute: run_reconciliation(config, name, execute=execute, **options)
+                else:
+                    action = lambda execute: sync_device(config, name, execute=execute, **options)
             else:
                 systems = _systems(input("Systems, comma-separated [all present]: "))
                 offline = input("Use ROMM if configured? [Y/n]: ").strip().lower() == "n"

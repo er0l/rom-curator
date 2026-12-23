@@ -40,3 +40,6 @@ task commands. The guides below also cover individual advanced tools.
 
 Examples assume the repository root and an active virtual environment. Paths and
 device destinations are examples; configure yours before executing a workflow.
+
+- [Import GBA device metadata/media](DEVICE_RECONCILIATION.md): incoming bootstrap
+  reconciliation, saved reports, duplicate handling and bidirectional-sync limits.

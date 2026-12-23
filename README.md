@@ -19,7 +19,7 @@ shows a read-only inventory overview and readiness status before the menu.
 | Systems | Map NAS folders to canonical systems and device layouts; check missing mappings | [Systems](docs/SYSTEMS.md) · [NAS layout](docs/NAS_LAYOUT.md) |
 | Profiles | Select systems, regions and games for each device | [Device profiles](docs/PROFILES.md) |
 | Exports | Generate selection manifests without duplicating ROM data | [Export manifests](docs/EXPORTS.md) |
-| Device sync | Transfer manifest selections or apply device curation back to the NAS | [Device transfer](docs/DEVICE_SYNC.md) |
+| Device sync | Export selections, import missing GBA metadata/media, or review device curation | [Device transfer](docs/DEVICE_SYNC.md) · [GBA import](docs/DEVICE_RECONCILIATION.md) |
 | ROMM | Cache descriptions, ratings and identification data | [ROMM sync](docs/ROMM_SYNC.md) |
 | Media | Audit/download images, videos and manuals; integrate media into `gamelist.xml` | [Media workflow](docs/MEDIA.md) |
 | Maintenance | Compress/check archives, deduplicate titles, normalize media and create playlists | [Archive tools](docs/ARCHIVE_MAINTENANCE.md) · [Media tools](docs/MEDIA_MAINTENANCE.md) |
