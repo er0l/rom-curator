@@ -18,6 +18,7 @@ import tempfile
 from time import monotonic
 import xml.etree.ElementTree as ET
 import zipfile
+import zlib
 
 from core.dates import release_year
 from core.gamelist import write_gamelist
@@ -68,12 +69,15 @@ def rom_digest(path: Path) -> str:
     before = signature(path)
     total = 0
     result = hashlib.sha256()
-    with rom_payload(path) as handle:
-        while chunk := handle.read(1024 * 1024):
-            total += len(chunk)
-            if total > MAX_ROM_BYTES:
-                raise ValueError('GBA payload exceeds the size limit')
-            result.update(chunk)
+    try:
+        with rom_payload(path) as handle:
+            while chunk := handle.read(1024 * 1024):
+                total += len(chunk)
+                if total > MAX_ROM_BYTES:
+                    raise ValueError('GBA payload exceeds the size limit')
+                result.update(chunk)
+    except (zlib.error, zipfile.BadZipFile, EOFError, RuntimeError, NotImplementedError) as exc:
+        raise ValueError(f'Cannot read ROM payload {path}: {exc}') from exc
     if not total or before != signature(path):
         raise ValueError('ROM is empty or changed while checking its identity')
     return result.hexdigest()
@@ -177,10 +181,17 @@ def plan_gba(nas: Path, device: Path, aliases: list[str], *, progress=print) -> 
         target_key = candidates[0]
         target_rom = live[target_key]
         try:
-            source_sig, target_sig = signature(source_rom), signature(target_rom)
-            source_hash = rom_digest(source_rom)
-            if target_key not in hash_cache:
-                hash_cache[target_key] = rom_digest(target_rom)
+            try:
+                source_sig, target_sig = signature(source_rom), signature(target_rom)
+                source_hash = rom_digest(source_rom)
+                if target_key not in hash_cache:
+                    hash_cache[target_key] = rom_digest(target_rom)
+            except (ValueError, OSError) as exc:
+                # Identity is unverified: skip before staging any of this game's data.
+                plan['errors'].append({'game': key, 'field': 'ROM', 'reason': str(exc),
+                                       'device_path': str(source_rom), 'nas_path': str(target_rom)})
+                progress(f'Skipping ROM verification for {key}: {exc}', flush=True)
+                continue
             target_hash = hash_cache[target_key]
             if source_hash != target_hash:
                 plan['conflicts'].append({'game': key, 'field': 'ROM', 'reason': 'GBA payload differs; metadata not imported'})

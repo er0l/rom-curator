@@ -86,6 +86,12 @@ sizes are flagged as conflicts; equal-size existing assets are not content-hashe
 in this missing-only import. Full media replacement/quality comparison is deferred
 to a later delivery. Equal size does not imply identical content.
 
+Unreadable or damaged ROM archives are skipped before any metadata or media is
+proposed for that game. The console prints the affected file, and the JSON report
+records a `ROM` error with both file paths. Other games continue to be checked.
+The archive is left untouched; repair or replace it separately, then rerun the
+preview. A completed run can therefore still contain errors requiring review.
+
 Duplicate NAS XML paths can be consolidated with [cleanup-gamelist](MEDIA_MAINTENANCE.md#cleanup-gamelist), with explicit review of conflicts; importing
 unrelated unambiguous games does not remove them. The regular `gen-gamelist` command will continue to refuse duplicate
 paths until they are resolved.

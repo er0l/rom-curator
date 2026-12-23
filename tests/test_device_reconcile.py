@@ -3,6 +3,7 @@ from contextlib import redirect_stdout
 from copy import deepcopy
 import io
 import json
+import struct
 from pathlib import Path
 import tempfile
 import unittest
@@ -90,6 +91,46 @@ class ReconciliationTests(unittest.TestCase):
         self.assertEqual(plan['counts']['matched'], 0)
         self.assertEqual(plan['counts']['fills'], 0)
         self.assertEqual(plan['conflicts'][0]['field'], 'ROM')
+
+    def test_corrupt_deflate_on_either_side_is_reported_and_other_games_continue(self):
+        for corrupt_folder in (self.nas, self.card):
+            with self.subTest(side=corrupt_folder.name):
+                # Restore the pair, then damage the actual compressed stream.
+                for folder in (self.nas, self.card):
+                    with zipfile.ZipFile(folder / self.name, 'w', zipfile.ZIP_DEFLATED) as archive:
+                        archive.writestr('Game.gba', b'identical ROM payload' * 100)
+                    (folder / 'Healthy.gba').write_bytes(b'healthy payload')
+                broken = corrupt_folder / self.name
+                data = bytearray(broken.read_bytes())
+                name_size, extra_size = struct.unpack_from('<HH', data, 26)
+                data[30 + name_size + extra_size] = 7  # Invalid DEFLATE block type.
+                broken.write_bytes(data)
+                with self.assertRaises(ValueError) as error:
+                    rom_digest(broken)
+                self.assertIn(str(broken), str(error.exception))
+                for folder, text in ((self.nas, self.nas_xml), (self.card, self.card_xml)):
+                    root = ET.fromstring(text)
+                    game = ET.SubElement(root, 'game')
+                    ET.SubElement(game, 'path').text = './Healthy.gba'
+                    if folder == self.card:
+                        ET.SubElement(game, 'desc').text = 'Healthy description'
+                    ET.ElementTree(root).write(folder / 'gamelist.xml')
+                before = self.snapshot(self.root)
+                messages = []
+                plan, original, staged = plan_gba(self.nas, self.card.parent, ['gba'],
+                                                 progress=lambda message, **kw: messages.append(message))
+                self.assertEqual(self.snapshot(self.root), before)
+                self.assertEqual(plan['counts']['matched'], 1)
+                self.assertEqual(plan['counts']['fills'], 1)
+                self.assertEqual(plan['counts']['media'], 0)
+                self.assertEqual(plan['counts']['errors'], 1)
+                self.assertEqual(plan['errors'][0]['field'], 'ROM')
+                self.assertIn(str(broken), plan['errors'][0]['reason'])
+                self.assertTrue(any('Skipping ROM verification' in m for m in messages))
+                self.assertIsNone(staged.findall('game')[0].find('desc'))
+                self.assertTrue(apply_plan(plan, original, staged))
+                self.assertEqual(ET.parse(self.nas / 'gamelist.xml').findall('game')[1].findtext('desc'),
+                                 'Healthy description')
 
     def test_duplicate_nas_entries_are_preserved_and_excluded(self):
         root = ET.fromstring(self.nas_xml)
