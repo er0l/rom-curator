@@ -64,6 +64,32 @@ def main(argv: list[str] | None = None) -> int:
         config = load_config(args.config)
         apply_overrides(config, args)
 
+        if args.advanced_help:
+            parser.show_advanced = True
+            parser.print_help()
+            return 0
+        if args.command is None:
+            if not (sys.stdin.isatty() and sys.stdout.isatty()):
+                from core.workflows import show_status
+                return 0 if show_status(config) else 1
+            args.command = "menu"
+        if args.command == "menu":
+            from core.menu import run_menu
+            return run_menu(config)
+        if args.command in ("status", "library", "media", "device"):
+            from core.workflows import complete_media, refresh_library, show_status, sync_device
+            if args.command == "status":
+                success = show_status(config)
+            elif args.command == "library":
+                success = refresh_library(config, _parse_systems(args.systems), execute=args.execute, offline=args.offline)
+            elif args.command == "media":
+                from tools.media_report import parse_media_types
+                success = complete_media(config, _parse_systems(args.systems), rom=args.rom,
+                                         execute=args.execute, offline=args.offline, types=parse_media_types(args.types))
+            else:
+                success = sync_device(config, args.name, _parse_systems(args.systems), execute=args.execute,
+                                      dest=args.dest, media_dest=args.media_dest, gamelists_dest=args.gamelists_dest)
+            return 0 if success else 1
         if args.command == "inventory":
             run_inventory(config, systems=_parse_systems(getattr(args, "systems", None)), mappings=_load_configured_mappings(config))
         elif args.command == "report":
@@ -163,14 +189,9 @@ def main(argv: list[str] | None = None) -> int:
                 mappings=_load_configured_mappings(config),
             )
         elif args.command == "gen-gamelist":
-            from tools.gen_gamelist import run_gen_gamelist
-            mappings = _load_configured_mappings(config)
-            systems_arg = _parse_systems(args.systems)
-            if not systems_arg:
-                roms_root = Path(str(config.get("paths", {}).get("roms", ""))).expanduser()
-                systems_arg = sorted(key for key, row in mappings.items()
-                                     if (roms_root / str(row["nas"])).is_dir())
-            run_gen_gamelist(config, systems_arg, mappings, dry_run=not args.execute)
+            from core.workflows import enrich_gamelists
+            if not enrich_gamelists(config, _parse_systems(args.systems), execute=args.execute, offline=args.offline):
+                return 1
         elif args.command == "gen-m3u":
             from tools.gen_m3u import run_gen_m3u
             mappings = _load_configured_mappings(config)
@@ -270,6 +291,9 @@ def main(argv: list[str] | None = None) -> int:
             )
         else:
             parser.error(f"Unknown command: {args.command}")
+    except KeyboardInterrupt:
+        print("\nInterrupted. Completed changes are retained; rerun the workflow to retry remaining work.", file=sys.stderr)
+        return 130
     except Exception as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
@@ -277,8 +301,26 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
+class CuratorParser(argparse.ArgumentParser):
+    """Show everyday workflows first while preserving every advanced command."""
+
+    def format_help(self) -> str:
+        if getattr(self, "workflow_root", False) and not getattr(self, "show_advanced", False):
+            sub = next(action for action in self._actions if isinstance(action, argparse._SubParsersAction))
+            original = sub._choices_actions
+            sub._choices_actions = [action for action in original if action.dest in {"status", "library", "media", "device", "menu"}]
+            try:
+                return super().format_help()
+            finally:
+                sub._choices_actions = original
+        return super().format_help()
+
+
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="ROM curation inventory tool")
+    parser = CuratorParser(description="Refresh your library, complete media, and update devices.",
+                           epilog="Run without arguments for the guided menu. Existing tools: --advanced-help. Task workflows preview by default; use --execute to apply them. Advanced tools retain their documented write behavior.")
+    parser.workflow_root = True
+    parser.add_argument("--advanced-help", action="store_true", help="Show all individual tools and advanced commands")
     parser.add_argument(
         "--config",
         default=Path(__file__).with_name("config.yaml"),
@@ -293,7 +335,32 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--mappings", help="Override system mappings YAML path")
     parser.add_argument("--profiles", help="Override profiles directory")
 
-    subparsers = parser.add_subparsers(dest="command", required=True)
+    subparsers = parser.add_subparsers(dest="command", metavar="COMMAND", title="workflows")
+    subparsers.add_parser("status", help="Check library, metadata and device readiness (read-only)")
+    subparsers.add_parser("menu", help="Open the guided terminal menu")
+    library = subparsers.add_parser("library", help="Refresh the inventory and configured ROMM metadata")
+    library_actions = library.add_subparsers(dest="action", required=True)
+    refresh = library_actions.add_parser("refresh", help="Refresh library metadata; no ROM files changed")
+    refresh.add_argument("systems", nargs="?", metavar="SYSTEM,...", help="Systems to refresh (default: all present mapped folders)")
+    refresh.add_argument("--offline", action="store_true", help="Refresh local inventory without contacting ROMM")
+    refresh.add_argument("--execute", action="store_true", help="Save inventory and refresh ROMM cache (default: preview)")
+    media = subparsers.add_parser("media", help="Complete local media, downloads and gamelist links")
+    media_actions = media.add_subparsers(dest="action", required=True)
+    complete = media_actions.add_parser("complete", help="Audit, fetch missing media and update XML in one workflow")
+    complete.add_argument("systems", nargs="?", metavar="SYSTEM,...", help="Systems (default: all present mapped folders)")
+    complete.add_argument("--rom", help="One ROM, absolute or relative to the ROM root; inventory is handled automatically")
+    complete.add_argument("--types", default="image,video,manual", help="Comma-separated media types (default: image,video,manual)")
+    complete.add_argument("--offline", action="store_true", help="Only link local media and cached metadata")
+    complete.add_argument("--execute", action="store_true", help="Download/link media and update XML (default: offline preview)")
+    device = subparsers.add_parser("device", help="Select games and update a device, including its frontend files")
+    device_actions = device.add_subparsers(dest="action", required=True)
+    device_sync = device_actions.add_parser("sync", help="Refresh inventory, select games, prepare frontend files and transfer")
+    device_sync.add_argument("name", help="Saved device profile")
+    device_sync.add_argument("--systems", help="Optional subset of profile systems, comma-separated")
+    device_sync.add_argument("--dest", help="Override profile rsync.dest (device ROM root)")
+    device_sync.add_argument("--media-dest", help="ES-DE downloaded_media root; default: profile frontend.media_dest")
+    device_sync.add_argument("--gamelists-dest", help="ES-DE gamelists root; default: profile frontend.gamelists_dest")
+    device_sync.add_argument("--execute", action="store_true", help="Update the device (default: preview; never deletes destination files)")
     inventory_parser = subparsers.add_parser("inventory", help="Scan ROM archive into SQLite inventory")
     inventory_parser.add_argument("--systems", metavar="SYSTEM,...", help="Only scan these system folders, comma-separated  (default: full archive)")
     report_parser = subparsers.add_parser("report", help="Print inventory report and save timestamped file")
@@ -374,9 +441,10 @@ def build_parser() -> argparse.ArgumentParser:
              "Useful for sequels or franchise entries that ROMM incorrectly collapses "
              "under one igdb_id.  Also reads dedup.romm_skip_igdb_ids from config.yaml.",
     )
-    gen_gamelist_parser = subparsers.add_parser("gen-gamelist", help="Generate or update gamelist.xml for EmulationStation-compatible frontends (Batocera, ES-DE, EmuDeck)")
+    gen_gamelist_parser = subparsers.add_parser("gen-gamelist", help="Add missing ROM entries, link local media first, then fetch missing metadata/media from ROMM")
     gen_gamelist_parser.add_argument("--systems", metavar="SYSTEM,...", help="Only process these systems, comma-separated  (default: all)")
-    gen_gamelist_parser.add_argument("--execute", action="store_true", help="Actually write gamelist.xml files  (default: dry run)")
+    gen_gamelist_parser.add_argument("--execute", action="store_true", help="Save XML and fetch remaining ROMM metadata/media when configured (default: offline preview)")
+    gen_gamelist_parser.add_argument("--offline", action="store_true", help="Use local media and cached metadata only; never contact ROMM")
     fetch_media_parser = subparsers.add_parser("fetch-media", help="Download missing ROMM media (default: covers and screenshots)")
     fetch_media_parser.add_argument("--rom", metavar="PATH", help="One inventoried ROM: absolute path or path relative to the ROM root")
     fetch_media_parser.add_argument("--systems", metavar="SYSTEM,...", help="Only process these systems, comma-separated  (default: all)")

@@ -26,7 +26,13 @@ A map of the codebase and the checks to run when changing it.
 Inventory owns the local ROM index. Optional imports enrich that index. Profile
 selection produces manifests, and transfer tools consume them. Media acquisition
 and XML integration operate on the shared NAS library; device-specific ES-DE
-media export is not yet implemented.
+media export is handled by the new device workflow.
+
+Task orchestration lives in [core/workflows.py](../core/workflows.py), the guided
+terminal menu in [core/menu.py](../core/menu.py), and filtered frontend staging in
+[core/frontend_export.py](../core/frontend_export.py). Both entry points call the
+same operations. Previews isolate inventory changes in temporary SQLite snapshots.
+The legacy tool implementations and command names remain available.
 
 ## Validate changes
 

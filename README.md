@@ -7,6 +7,10 @@ and gamelists, and transfers selected files to handhelds or other frontends.
 The NAS keeps one library. Device profiles select games and translate system
 folder names for targets such as Batocera, EmuDeck/Steam Deck and R36S.
 
+For everyday use, open the guided menu with `./romcurator` after activating the
+virtual environment, or use the [three task workflows](docs/WORKFLOWS.md). Startup
+shows a read-only inventory overview and readiness status before the menu.
+
 ## What it does
 
 | Module | Function | Guide |
@@ -36,38 +40,40 @@ Set NAS and output paths in `config.local.yaml`, using [config.yaml](config.yaml
 as the reference. See [configuration](docs/CONFIGURATION.md) for overrides and
 optional `.env` credentials.
 
-Start with one system:
+Open the guided menu:
 
 ```bash
-python3 romcurator.py mappings --check-nas
-python3 romcurator.py inventory --systems snes
-python3 romcurator.py report --systems snes
-python3 romcurator.py profile r36s
-python3 romcurator.py explain r36s --systems snes
+./romcurator
 ```
 
-When the selection looks right, generate a manifest and preview a transfer:
+Or use the same workflows directly. They handle the required command order:
 
 ```bash
-python3 romcurator.py build r36s --systems snes --execute
-python3 romcurator.py rom-rsync r36s --dest /run/media/user/SDCARD/roms
+./romcurator status
+./romcurator library refresh snes
+./romcurator media complete snes
+./romcurator device sync r36s --dest /run/media/user/SDCARD/roms
 ```
 
-Add `--execute` to `rom-rsync` after reviewing the transfer. Follow
-[getting started](docs/GETTING_STARTED.md) for the full setup sequence, including
-optional metadata and media downloads.
+The three task workflows preview by default; add `--execute` after reviewing the
+output. The menu asks for confirmation. Preview scans use a disposable inventory
+copy and do not change the saved library or device. `python3 romcurator.py` is an
+equivalent entry point. See [getting started](docs/GETTING_STARTED.md) for setup.
 
 ## How the pieces fit
 
 1. **Inventory** records the NAS library in a SQLite index.
 2. **Optional imports** add ROMM metadata, arcade classification and compatibility data.
-3. **Profiles** select games and map them to device folders.
-4. **Build/sync** write manifests; **rom-rsync** transfers the selected NAS files.
-5. **Media tools** maintain shared assets and XML in the NAS ROM folders.
+3. **Media complete** reuses local assets, fetches missing ROMM media and updates XML.
+4. **Device sync** refreshes inventory, applies the profile, generates filtered
+   frontend files and transfers ROMs and media without deleting destination files.
 
 ROMM is the primary media interface; upstream scraping happens on the ROMM server.
-Local media can also be linked without ROMM. ES-DE's filename-based media tree
-needs separate device export work; see [current media boundaries](docs/ROMM_MEDIA.md).
+Local media can also be linked without ROMM. Device sync supports EmulationStation
+and ES-DE; ES-DE requires explicit media and gamelist destinations configured once
+in its profile. See [device setup](docs/WORKFLOWS.md#device-setup).
+
+Individual tools remain available for advanced use: `./romcurator --advanced-help`.
 
 ## Working safely
 
@@ -84,6 +90,8 @@ in `config.local.yaml` and credentials in `.env`; never commit secrets.
 ## Documentation and development
 
 - [Documentation index](docs/README.md): choose a guide by task.
+- [Everyday workflows](docs/WORKFLOWS.md): menu, previews, media and device setup.
+- [Feature map](docs/FEATURE_MAP.md): every original tool, its workflow and remaining guided-interface gaps.
 - [Command reference](docs/COMMANDS.md): every CLI command and its write behavior.
 - [Architecture and development](docs/DEVELOPMENT.md): source modules and validation.
 

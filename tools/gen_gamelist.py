@@ -58,7 +58,7 @@ def _parse_existing(gamelist_path: Path, root: ET.Element | None = None) -> dict
         for child in game:
             if child.tag != "path" and child.text:
                 fields[child.tag] = child.text
-        result[path_key(path_el.text)] = fields
+        result[path_key(path_el.text, gamelist_path.parent)] = fields
     return result
 
 
@@ -129,6 +129,8 @@ def generate_gamelist(
     romm_system: str | None = None,
     dry_run: bool = False,
     progress: Callable[[str], None] | None = None,
+    rendered: Callable[[ET.Element], None] | None = None,
+    base_root: ET.Element | None = None,
 ) -> dict[str, int]:
     """Generate or update gamelist.xml for *system*.
 
@@ -173,8 +175,8 @@ def generate_gamelist(
 
     gamelist_path = _gamelist_dir / "gamelist.xml"
     report(f"reading {gamelist_path}")
-    existing_root = read_gamelist(gamelist_path)
-    game_entries(existing_root)  # Refuse ambiguous duplicate paths before writing.
+    existing_root = deepcopy(base_root) if base_root is not None else read_gamelist(gamelist_path)
+    game_entries(existing_root, path_root=_gamelist_dir)  # Refuse ambiguous duplicate paths before writing.
     existing = _parse_existing(gamelist_path, existing_root)
 
     from contextlib import closing
@@ -240,6 +242,7 @@ def generate_gamelist(
                   if str(r["relative_path"]).startswith(prefix)]
         title_counts = Counter(str(r["title"]).casefold() for r in owners)
         stem_counts = Counter((str(Path(r["relative_path"]).parent), Path(r["filename"]).stem.casefold()) for r in owners)
+        stem_owners = Counter(Path(r["filename"]).stem.casefold() for r in owners)
         # Most ROMM users have no direct ScreenScraper cache. Avoid a file stat
         # and repeated schema/metadata queries for every ROM in that case.
         scraped_paths = set()
@@ -256,7 +259,7 @@ def generate_gamelist(
                         scraped[relative] = cached_metadata(db, system, relative, rom)
 
     root = deepcopy(existing_root)
-    root_entries = game_entries(root)
+    root_entries = game_entries(root, path_root=_gamelist_dir)
 
     report(f"checking local ROMs and media: 0/{len(rows)}")
     last_update = monotonic()
@@ -297,7 +300,8 @@ def generate_gamelist(
             state = inspect_media(media_index, stem, title, field,
                                   parent="" if parent == "." else parent,
                                   existing=preserved.get(field),
-                                  allow_title=title_counts[title.casefold()] == 1)
+                                  allow_title=title_counts[title.casefold()] == 1,
+                                  allow_recursive=stem_owners[stem.casefold()] == 1)
             if stem_counts[(str(relative_path.parent), stem.casefold())] > 1 and state.status != "linked":
                 media[field] = None
                 continue
@@ -352,8 +356,10 @@ def generate_gamelist(
     stats["written"] = len(root.findall("game"))
     report(f"checked {len(rows)}/{len(rows)}; images={stats['with_image']}, videos={stats['with_video']}, missing ROMs={stats['skipped_missing']}")
 
+    if rendered is not None:
+        rendered(root)
     if dry_run:
-        report("preview complete; no files written")
+        report("preview complete; local XML prepared; no files written")
         return stats
 
     report("saving gamelist.xml; backing up previous XML if changed")
@@ -372,7 +378,8 @@ def run_gen_gamelist(
     mappings: dict[str, dict[str, object]],
     *,
     dry_run: bool = False,
-) -> None:
+    prepare_only: bool = False,
+) -> tuple[dict[Path, ET.Element], dict[Path, ET.Element]]:
     paths = config.get("paths", {})
     if not isinstance(paths, dict):
         raise ValueError("Config key 'paths' must be a mapping")
@@ -380,7 +387,8 @@ def run_gen_gamelist(
     roms_root     = Path(str(paths["roms"])).expanduser()
     database_path = Path(str(paths["database"])).expanduser()
 
-    print(f"gen-gamelist: {'DRY RUN (no writes)' if dry_run else 'EXECUTE (update local XML)'}; {len(systems)} systems", flush=True)
+    mode = 'LOCAL CHECK' if prepare_only else 'DRY RUN (no writes)' if dry_run else 'EXECUTE (update local XML)'
+    print(f"gen-gamelist: {mode}; {len(systems)} systems", flush=True)
     print(f"Inventory: {database_path}", flush=True)
     print("Checking inventory database...", flush=True)
     if not database_path.exists():
@@ -395,6 +403,8 @@ def run_gen_gamelist(
 
     rows_out = []
     errors = 0
+    staged: dict[Path, ET.Element] = {}
+    originals: dict[Path, ET.Element] = {}
     for system in systems:
         print(f"{system}: starting local media check...", flush=True)
         nas_folder = None
@@ -434,6 +444,8 @@ def run_gen_gamelist(
             romm_system     = system  # no subpath — romm canonical == system
 
         try:
+            if gamelist_dir not in originals:
+                originals[gamelist_dir] = read_gamelist(gamelist_dir / "gamelist.xml")
             stats = generate_gamelist(
                 system, roms_root, database_path,
                 nas_folder=folder_name,
@@ -441,11 +453,13 @@ def run_gen_gamelist(
                 gamelist_dir=gamelist_dir,
                 rom_path_prefix=rom_path_prefix,
                 romm_system=romm_system,
-                dry_run=dry_run,
+                dry_run=dry_run or prepare_only,
                 progress=lambda message: print(message, flush=True),
+                base_root=staged.get(gamelist_dir, originals[gamelist_dir]),
+                rendered=lambda root, folder=gamelist_dir: staged.__setitem__(folder, root),
             )
             gamelist = gamelist_dir / "gamelist.xml"
-            status = "DRY RUN" if dry_run else f"written → {gamelist}"
+            status = "local XML prepared" if prepare_only else "DRY RUN" if dry_run else f"written → {gamelist}"
             rows_out.append((
                 system,
                 folder_name,
@@ -476,3 +490,4 @@ def run_gen_gamelist(
             print(" | ".join(row))
     if errors:
         raise ValueError(f"Gamelist generation failed for {errors} system(s); existing unreadable XML was preserved")
+    return staged, originals

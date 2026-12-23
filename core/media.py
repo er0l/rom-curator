@@ -21,6 +21,7 @@ class MediaIndex:
     def __init__(self, system_dir: Path) -> None:
         self._system_dir = system_dir
         self._cache: dict[str, dict[str, list[Path]]] = {}
+        self._recursive_cache: dict[str, dict[str, list[Path]]] = {}
 
     def _index(self, subfolder: str) -> dict[str, list[Path]]:
         if subfolder not in self._cache:
@@ -50,6 +51,31 @@ class MediaIndex:
                 raise ValueError(f"Ambiguous media casing in {subfolder}: {base}{ext}")
             if actual:
                 return subfolder, actual[0].name
+        return None
+
+    def find_recursive(self, subfolder: str, base: str, exts: tuple[str, ...]) -> str | None:
+        """Find an unambiguous asset in scraper subdirectories, without symlinks."""
+        if subfolder not in self._recursive_cache:
+            index: dict[str, list[Path]] = {}
+            directory = safe_path(self._system_dir, subfolder)
+            pending = [directory] if directory.is_dir() else []
+            while pending:
+                with os.scandir(pending.pop()) as entries:
+                    for entry in entries:
+                        if entry.name.startswith("."):
+                            continue
+                        if entry.is_dir(follow_symlinks=False):
+                            pending.append(Path(entry.path))
+                        elif entry.is_file(follow_symlinks=False):
+                            index.setdefault(entry.name.casefold(), []).append(Path(entry.path))
+            self._recursive_cache[subfolder] = index
+        index = self._recursive_cache[subfolder]
+        for ext in exts:
+            matches = index.get((base + ext).casefold(), [])
+            if len(matches) > 1:
+                raise ValueError(f"Ambiguous media in {subfolder} subdirectories: {base}{ext}")
+            if matches:
+                return "./" + matches[0].relative_to(self._system_dir).as_posix()
         return None
 
 
@@ -120,20 +146,28 @@ def is_managed_media_path(relative: Path) -> bool:
 
 
 def find_media(index: MediaIndex, stem: str, title: str, field: str,
-               *, parent: str = "", allow_title: bool = True) -> str | None:
+               *, parent: str = "", allow_title: bool = True,
+               allow_recursive: bool = False) -> str | None:
     """Resolve both existing layouts and nested full-stem assets."""
     for fld, candidates in MEDIA_FIELDS:
         if fld != field:
             continue
-        ordered = sorted(candidates, key=lambda c: "{title}" in c[1])
-        for subfolder, template, exts in ordered:
-            if "{title}" in template and not allow_title:
+        for by_title in (False, True):
+            if by_title and not allow_title:
                 continue
-            base = template.replace("{title}", title).replace("{stem}", stem)
-            for folder in ([f"{subfolder}/{parent}", subfolder] if parent else [subfolder]):
-                hit = index.find(folder, base, exts)
-                if hit:
-                    return f"./{hit[0]}/{hit[1]}"
+            choices = [candidate for candidate in candidates if ("{title}" in candidate[1]) == by_title]
+            for subfolder, template, exts in choices:
+                base = template.replace("{title}", title).replace("{stem}", stem)
+                for folder in ([f"{subfolder}/{parent}", subfolder] if parent else [subfolder]):
+                    hit = index.find(folder, base, exts)
+                    if hit:
+                        return f"./{hit[0]}/{hit[1]}"
+            if allow_recursive:
+                for subfolder, template, exts in choices:
+                    base = template.replace("{title}", title).replace("{stem}", stem)
+                    hit = index.find_recursive(subfolder, base, exts)
+                    if hit:
+                        return hit
     return None
 
 
@@ -148,9 +182,15 @@ def read_gamelist(path: Path) -> ET.Element:
     return root
 
 
-def path_key(value: str) -> str:
+def path_key(value: str, root: Path | None = None) -> str:
     """Normalize equivalent local XML paths without discarding parent components."""
-    return Path(value).as_posix().removeprefix("./")
+    path = Path(value)
+    if root is not None and path.is_absolute():
+        try:
+            path = path.relative_to(root.absolute())
+        except ValueError:
+            pass
+    return path.as_posix().removeprefix("./")
 
 
 def safe_path(root: Path, relative: str) -> Path:
@@ -219,12 +259,12 @@ def valid_media(path: Path, kind: str) -> bool:
 
 def inspect_media(index: MediaIndex, stem: str, title: str, field: str,
                   *, parent: str = "", existing: str | None = None,
-                  allow_title: bool = True) -> MediaState:
+                  allow_title: bool = True, allow_recursive: bool = False) -> MediaState:
     """Prefer valid explicit references; report rather than erase broken ones."""
     broken = None
     if existing:
         try:
-            path = safe_path(index._system_dir, existing)
+            path = safe_path(index._system_dir, path_key(existing, index._system_dir))
             if path.is_file():
                 relative = "./" + path.relative_to(index._system_dir).as_posix()
                 return MediaState("linked" if valid_media(path, field) else "invalid", relative)
@@ -232,7 +272,8 @@ def inspect_media(index: MediaIndex, stem: str, title: str, field: str,
             pass
         broken = existing
     try:
-        path = find_media(index, stem, title, field, parent=parent, allow_title=allow_title)
+        path = find_media(index, stem, title, field, parent=parent, allow_title=allow_title,
+                          allow_recursive=allow_recursive)
     except ValueError:
         return MediaState("ambiguous", broken_reference=broken)
     if path and not valid_media(safe_path(index._system_dir, path), field):

@@ -4,6 +4,10 @@
 
 Use an export manifest to copy games to a device or apply device-side curation back to the NAS.
 
+For everyday device updates, use [device sync](WORKFLOWS.md#update-a-device) to
+handle the full sequence and filtered frontend files. This page describes the
+advanced manifest-based transfer and NAS curation commands.
+
 - [rom-rsync](#rom-rsync)
 - [nas-curate](#nas-curate)
 

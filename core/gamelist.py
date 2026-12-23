@@ -10,12 +10,12 @@ import xml.etree.ElementTree as ET
 from core.media import path_key, read_gamelist, safe_path
 
 
-def game_entries(root: ET.Element) -> dict[str, ET.Element]:
+def game_entries(root: ET.Element, *, path_root: Path | None = None) -> dict[str, ET.Element]:
     entries = {}
     for game in root.findall("game"):
         value = game.findtext("path")
         if value:
-            key = path_key(value)
+            key = path_key(value, path_root)
             if key in entries:
                 raise ValueError(f"Duplicate game path in gamelist: {value}")
             entries[key] = game
@@ -40,7 +40,7 @@ def merge_game(root: ET.Element, path: str, fields: dict[str, str | None],
         element = game.find(tag)
         if element is None:
             ET.SubElement(game, tag).text = value
-        elif not element.text or tag in media_fields:
+        elif not (element.text or "").strip() or tag in media_fields:
             element.text = value
     return game
 

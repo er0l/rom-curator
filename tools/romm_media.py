@@ -10,7 +10,7 @@ import httpx
 from core.database import InventoryDatabase
 from core.gamelist import game_entries, merge_game, write_gamelist
 from core.mappings import load_layouts
-from core.media import media_root, readonly_database, safe_path
+from core.media import media_root, path_key, readonly_database, safe_path
 from core.media_library import load_library
 from core.media_provider import ScraperError, StopScraping
 from core.romm_media import RommMedia, matching_record, result_from_record
@@ -26,7 +26,9 @@ DESTINATIONS = {
 def run_romm_media(config: dict, mappings: dict, *, systems: list[str] | None,
                    types: list[str], execute: bool = False, lookup: bool = False,
                    limit: int | None = None, refresh: bool = False,
-                   no_gamelist: bool = False, rom_file: str | Path | None = None) -> bool:
+                   no_gamelist: bool = False, rom_file: str | Path | None = None,
+                   local_only: bool = False, text_fields: tuple[str, ...] = ("desc",),
+                   xml_roots: dict | None = None, expected_roots: dict | None = None) -> bool:
     if execute and lookup:
         raise ValueError("Use --execute or --lookup, not both")
     if limit is not None and limit < 1:
@@ -37,15 +39,20 @@ def run_romm_media(config: dict, mappings: dict, *, systems: list[str] | None,
     max_bytes = int(settings.get("max_media_bytes", 100 * 1024 * 1024))
     if max_bytes <= 0:
         raise ValueError("romm.max_media_bytes must be positive")
-    mode = "EXECUTE" if execute else "LOOKUP PREVIEW" if lookup else "OFFLINE PLAN"
-    print(f"{mode} (ROMM): {'download missing media and update local metadata' if execute else 'check current ROMM availability; no local writes' if lookup else 'local files and cached availability only; no network or writes'}", flush=True)
+    mode = "EXECUTE LOCAL" if execute and local_only else "EXECUTE" if execute else "LOOKUP PREVIEW" if lookup else "OFFLINE PLAN"
+    detail = ("link existing media and cached metadata; no provider requests or downloads" if execute and local_only else
+              "download missing media and update local metadata" if execute else
+              "check current ROMM availability; no local writes" if lookup else
+              "local files and cached availability only; no network or writes")
+    print(f"{mode} (ROMM): {detail}", flush=True)
     if rom_file is not None:
         print(f"Selected ROM: {rom_file}", flush=True)
     games, roots = load_library(config, mappings, systems, types, rom_file=rom_file,
-                                progress=lambda message: print(message, flush=True))
+                                progress=lambda message: print(message, flush=True), xml_roots=xml_roots)
     print(f"Local check complete: {len(games)} selected games; checking ROMM cache...", flush=True)
-    originals = {root: deepcopy(xml) for root, xml in roots.items()}
-    indices = {root: game_entries(xml) for root, xml in roots.items()}
+    originals = {root: deepcopy(expected_roots[root] if expected_roots is not None else xml) for root, xml in roots.items()}
+    indices = {root: game_entries(xml, path_root=root) for root, xml in roots.items()}
+    original_entries = {root: game_entries(xml, path_root=root) for root, xml in originals.items()}
     mapping_path = Path(config["paths"].get("mappings", "mappings/systems.yaml"))
     if not mapping_path.is_absolute():
         mapping_path = Path(config.get("_config_dir", Path.cwd())) / mapping_path
@@ -58,7 +65,7 @@ def run_romm_media(config: dict, mappings: dict, *, systems: list[str] | None,
         with InventoryDatabase(database) as db:
             db.initialize()
     errors = downloaded = processed = unavailable = unknown = 0
-    touched = set()
+    touched = set(roots) if xml_roots is not None and execute and not no_gamelist else set()
     provider = None
     with closing(readonly_database(database)) as db:
         if rom_file is not None:
@@ -80,8 +87,15 @@ def run_romm_media(config: dict, mappings: dict, *, systems: list[str] | None,
 
         def merge(game, fields, metadata):
             if execute and not no_gamelist:
+                media_fields = frozenset(types)
+                original = original_entries[game.root].get(path_key(game.xml_path))
+                provider_name = metadata.get("name")
+                if (expected_roots is not None and provider_name and provider_name not in (game.rom.name, game.rom.stem)
+                        and (original is None or not (original.findtext("name") or "").strip())):
+                    # A newly generated filename fallback is not user-authored text.
+                    media_fields |= {"name"}
                 merge_game(roots[game.root], game.xml_path, {"name": game.title, **metadata, **fields},
-                           media_fields=frozenset(types), entries=indices[game.root])
+                           media_fields=media_fields, entries=indices[game.root])
                 touched.add(game.root)
 
         try:
@@ -96,7 +110,8 @@ def run_romm_media(config: dict, mappings: dict, *, systems: list[str] | None,
                 missing = [kind for kind, state in game.media.items() if state.status == "missing"]
                 fields = {kind: state.path for kind, state in game.media.items()
                           if state.status in ("linked", "unlinked")}
-                needs_metadata = not game.existing.get("desc")
+                missing_text = [field for field in text_fields if not (game.existing.get(field) or "").strip()]
+                needs_metadata = bool(missing_text)
                 if rom_file is not None:
                     print(f"{game.relative_path}:", flush=True)
                     for kind, state in game.media.items():
@@ -116,8 +131,9 @@ def run_romm_media(config: dict, mappings: dict, *, systems: list[str] | None,
                     cached = matching_record(game, by_filename[game.rom.name], co_systems)
                     result = result_from_record(cached) if cached else None
                     # Refresh current resources when cached availability cannot satisfy the request.
-                    need_lookup = lookup or refresh or result is None or any(kind not in result.media for kind in missing)
-                    if (execute or lookup) and need_lookup:
+                    need_lookup = (lookup or refresh or result is None or any(kind not in result.media for kind in missing)
+                                   or any(not result.metadata.get(field) for field in missing_text))
+                    if (execute or lookup) and need_lookup and not local_only:
                         print("  Querying ROMM for this game's metadata and media availability...", flush=True)
                         record = romm().lookup(game, slug_index, co_systems, cached)
                         result = result_from_record(record) if record else None
@@ -131,6 +147,9 @@ def run_romm_media(config: dict, mappings: dict, *, systems: list[str] | None,
                         continue
                     merge(game, fields, result.metadata)
                     for kind in missing:
+                        if local_only:
+                            unknown += 1
+                            continue
                         offer = result.media.get(kind)
                         if not offer:
                             if not (execute or lookup):

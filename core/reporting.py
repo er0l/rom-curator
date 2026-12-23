@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import datetime
+from dataclasses import dataclass
 from pathlib import Path
+import sqlite3
 
 from .database import InventoryDatabase
 
@@ -15,6 +17,70 @@ except ImportError:  # pragma: no cover
     Console = None
     markup_escape = None  # type: ignore[assignment]
     Table = None
+
+
+@dataclass(frozen=True)
+class SystemTotals:
+    system: str
+    files: int
+    games: int
+    size: int
+
+
+@dataclass(frozen=True)
+class InventoryOverview:
+    files: int
+    games: int
+    size: int
+    systems: tuple[SystemTotals, ...]
+
+
+def inventory_overview(connection: sqlite3.Connection,
+                       mappings: dict[str, dict[str, object]] | None = None,
+                       systems: list[str] | None = None) -> InventoryOverview:
+    """Read shared report/dashboard totals without schema changes or filesystem walks.
+
+    Only folder-based systems collapse game-data files into immediate game
+    folders. Strip the mapped NAS prefix, including nested system paths, first.
+    Other systems count individual ROM entries, as the per-system report does.
+    """
+    settings = [(key, str(meta.get("nas", key)), int(bool(meta.get("folder_based"))))
+                for key, meta in (mappings or {}).items() if isinstance(meta, dict)]
+    params = [value for row in settings for value in row]
+    values = "VALUES " + ",".join("(?,?,?)" for _ in settings) if settings else "SELECT NULL,NULL,0 WHERE 0"
+    where = ""
+    if systems:
+        where = "WHERE r.system IN (" + ",".join("?" for _ in systems) + ")"
+        params.extend(systems)
+    rows = connection.execute(f"""
+        WITH settings(system,nas,folder_based) AS ({values}), entries AS (
+            SELECT r.system, r.size, COALESCE(r.relative_path, r.filename) AS relative_path,
+                   COALESCE(s.folder_based, 0) AS folder_based,
+                   SUBSTR(r.relative_path, LENGTH(COALESCE(s.nas, r.system)) + 2) AS game_path
+            FROM roms r LEFT JOIN settings s ON s.system=r.system {where}
+        )
+        SELECT system, COUNT(*), COUNT(DISTINCT
+            CASE WHEN folder_based=1 AND INSTR(game_path,'/')>0
+                 THEN SUBSTR(game_path,1,INSTR(game_path,'/')-1)
+                 ELSE relative_path END), COALESCE(SUM(size),0)
+        FROM entries GROUP BY system ORDER BY SUM(size) DESC, system
+    """, params).fetchall()
+    totals = tuple(SystemTotals(str(row[0]), int(row[1]), int(row[2]), int(row[3])) for row in rows)
+    return InventoryOverview(sum(row.files for row in totals), sum(row.games for row in totals),
+                             sum(row.size for row in totals), totals)
+
+
+def print_inventory_overview(overview: InventoryOverview, *, limit: int = 5) -> None:
+    """Compact startup report from the saved index; never save a report file."""
+    console = Console() if Console else None
+    _print_heading("Inventory overview (saved index)", console)
+    _print_line(f"Games: {overview.games:,} | Files: {overview.files:,} | Systems: {len(overview.systems)} | Total size: {_format_bytes(overview.size)}", console)
+    if overview.systems:
+        _print_table("Largest systems", ["System", "Games", "Files", "Size"],
+                     [(row.system, row.games, row.files, _format_bytes(row.size))
+                      for row in overview.systems[:limit]], console)
+    if len(overview.systems) > limit:
+        _print_line(f"Showing {limit} of {len(overview.systems)} systems. Full breakdown: report", console)
 
 
 def run_report(
@@ -64,31 +130,10 @@ def run_report(
         db.initialize()
 
         # --- Headline totals ------------------------------------------------
-        # For folder_based systems count unique game subfolders, not raw files.
-        # A "game" is the immediate subdirectory under the system folder; flat
-        # files at the system root each count as one game.
-        # SQL: extract the path segment between the first and second '/'.
-        # depth-2 path  (system/file)        → game key = relative_path (unique per file)
-        # depth-3+ path (system/folder/...)  → game key = system + '/' + subfolder
-        total_files = db.fetch_scalar(
-            f"SELECT COUNT(*) FROM roms {sys_where}", sys_params
-        )
-        total_games = db.fetch_scalar(
-            f"""
-            SELECT COUNT(DISTINCT
-                CASE WHEN relative_path LIKE '%/%/%'
-                     THEN SUBSTR(relative_path, 1,
-                          INSTR(SUBSTR(relative_path, INSTR(relative_path, '/') + 1), '/')
-                          + INSTR(relative_path, '/'))
-                     ELSE relative_path
-                END)
-            FROM roms {sys_where}
-            """,
-            sys_params,
-        )
-        total_size = db.fetch_scalar(
-            f"SELECT SUM(size) FROM roms {sys_where}", sys_params
-        )
+        # Share the dashboard's mapped-root game counts. Only folder-based
+        # systems group data files; ordinary nested ROM folders stay individual.
+        overview = inventory_overview(db.connection, mappings, systems)
+        total_files, total_games, total_size = overview.files, overview.games, overview.size
 
         if systems:
             heading = f"Report ({', '.join(systems)}): {database_path}"
@@ -103,27 +148,7 @@ def run_report(
         # --- Systems by size ------------------------------------------------
         # When filtered to a specific set of systems show all of them (no LIMIT
         # truncation); for the full-archive view keep the top-25 cap.
-        limit_clause = "" if systems else "LIMIT 25"
-        systems_rows = db.fetch_all(
-            f"""
-            SELECT system,
-                COUNT(*) AS files,
-                COUNT(DISTINCT
-                    CASE WHEN relative_path LIKE '%/%/%'
-                         THEN SUBSTR(relative_path, 1,
-                              INSTR(SUBSTR(relative_path, INSTR(relative_path, '/') + 1), '/')
-                              + INSTR(relative_path, '/'))
-                         ELSE relative_path
-                    END) AS games,
-                SUM(size) AS size
-            FROM roms
-            {sys_where}
-            GROUP BY system
-            ORDER BY size DESC
-            {limit_clause}
-            """,
-            sys_params,
-        )
+        systems_rows = overview.systems if systems else overview.systems[:25]
         # When only one system is requested this table would be a single row —
         # skip it; the headline already shows the same numbers.
         if not systems or len(systems) > 1:
@@ -132,10 +157,10 @@ def run_report(
                 ["System", "Games", "Files", "Size"],
                 [
                     (
-                        row["system"],
-                        row["games"],   # unique subfolders for folder_based; = files for flat systems
-                        row["files"],
-                        _format_bytes(row["size"]),
+                        row.system,
+                        row.games,
+                        row.files,
+                        _format_bytes(row.size),
                     )
                     for row in systems_rows
                 ],

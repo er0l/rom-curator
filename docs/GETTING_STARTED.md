@@ -37,25 +37,28 @@ python3 romcurator.py profiles
 Start with a single system so path and mapping mistakes are easy to see:
 
 ```bash
-python3 romcurator.py inventory --systems snes
-python3 romcurator.py report
+./romcurator status
+./romcurator library refresh snes
+./romcurator library refresh snes --execute
 ```
 
-Inventory updates SQLite metadata; it does not rename or move ROMs. Rerun it after
-changing ROM files. See [inventory and reports](INVENTORY.md) for incremental scans.
+The workflow updates SQLite metadata and configured ROMM cache; it does not rename
+or move ROMs. Preview is the default. For a guided version of these tasks, run
+`./romcurator` without arguments.
 
 ## Preview and transfer
 
 Pick or edit a [device profile](PROFILES.md), then:
 
 ```bash
-python3 romcurator.py explain r36s --systems snes
-python3 romcurator.py build r36s --systems snes --execute
-python3 romcurator.py rom-rsync r36s --dest /run/media/user/SDCARD/roms
+./romcurator device sync r36s --systems snes --dest /run/media/user/SDCARD/roms
+./romcurator device sync r36s --systems snes --dest /run/media/user/SDCARD/roms --execute
 ```
 
-The build writes an [export manifest](EXPORTS.md). The final command previews a
-[device transfer](DEVICE_SYNC.md); add `--execute` after reviewing it.
+Device sync handles inventory, selection, frontend preparation and transfer in
+order. Review the first command's preview before executing the second. Save the
+destination in the profile to omit it next time. [ES-DE setup](WORKFLOWS.md#device-setup)
+also needs media and gamelist roots.
 
 ## Add descriptions and media
 
@@ -63,12 +66,11 @@ ROMM is optional for basic inventory and exports. If you use it, configure `.env
 as described in [ROMM sync](ROMM_SYNC.md), then:
 
 ```bash
-python3 romcurator.py romm-sync
-python3 romcurator.py media-report --systems snes --details
-python3 romcurator.py scrape-media --systems snes --lookup
-python3 romcurator.py scrape-media --systems snes --execute
-python3 romcurator.py gen-gamelist --systems snes --execute
+./romcurator media complete snes
+./romcurator media complete snes --execute
 ```
 
-`gen-gamelist` can also link existing local media without ROMM. Continue with the
-[media workflow](MEDIA.md) for single-ROM tests, status meanings and frontend limits.
+The workflow handles inventory, downloads, local media links and XML. Without ROMM
+credentials it links existing local media and cached descriptions. Continue with
+[everyday workflows](WORKFLOWS.md) for single-ROM tests, status meanings and recovery.
+All [individual tools](COMMANDS.md) remain available through `--advanced-help`.

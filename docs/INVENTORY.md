@@ -4,6 +4,10 @@
 
 Start here to index a library and inspect it without changing ROM files.
 
+Startup and `status` show a compact, read-only inventory report (totals and largest
+systems) without generating a report file. The detailed `report` command below
+adds extensions, regions, duplicate candidates and other breakdowns.
+
 - [Inventory](#inventory)
 - [Incremental Rescans](#incremental-rescans)
 - [Filename Parsing](#filename-parsing)

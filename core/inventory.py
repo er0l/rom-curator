@@ -37,6 +37,8 @@ def run_inventory(
     config: dict[str, object],
     systems: list[str] | None = None,
     mappings: dict[str, dict[str, object]] | None = None,
+    *,
+    display_database: bool = True,
 ) -> InventorySummary:
     paths = config.get("paths", {})
     scan_config = config.get("scan", {})
@@ -65,10 +67,12 @@ def run_inventory(
     console = Console() if Console else None
     if console:
         console.print(f"Scanning [bold]{scan_label}[/bold]")
-        console.print(f"Database [bold]{database_path}[/bold]")
+        if display_database:
+            console.print(f"Database [bold]{database_path}[/bold]")
     else:
         print(f"Scanning {scan_label}")
-        print(f"Database {database_path}")
+        if display_database:
+            print(f"Database {database_path}")
 
     scanned = 0
     added_or_updated = 0

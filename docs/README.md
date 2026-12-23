@@ -3,7 +3,8 @@
 [Project overview](../README.md) · [All commands](COMMANDS.md)
 
 Start with [getting started](GETTING_STARTED.md) for installation and a first
-inventory/export. Use the guides below for a specific workflow.
+run, then use [everyday workflows](WORKFLOWS.md) for the guided menu and the three
+task commands. The guides below also cover individual advanced tools.
 
 ## Library and device workflows
 
@@ -34,6 +35,7 @@ inventory/export. Use the guides below for a specific workflow.
 ## Reference
 
 - [Command reference](COMMANDS.md): all CLI commands, guide links and write behavior.
+- [Feature map](FEATURE_MAP.md): all original tools, workflow equivalents and guided-interface gaps.
 - [Architecture and development](DEVELOPMENT.md): module responsibilities and checks.
 
 Examples assume the repository root and an active virtual environment. Paths and

@@ -4,6 +4,9 @@
 
 Keep images, manuals, videos and frontend XML alongside the NAS ROM library.
 
+For everyday use, [media complete](WORKFLOWS.md#complete-media) handles inventory,
+downloads and XML in one workflow. The individual commands below remain available.
+
 - [Choose a workflow](#choose-a-workflow)
 - [Audit and fill missing media](#audit-and-fill-missing-media)
 - [gamelist.xml Generation](#gamelistxml-generation)
@@ -17,7 +20,7 @@ Keep images, manuals, videos and frontend XML alongside the NAS ROM library.
 | Check missing, unlinked or invalid media | `media-report` | [ROMM media audit](ROMM_MEDIA.md) |
 | Preview or download missing media | `scrape-media` | [ROMM provider and lookup](ROMM_MEDIA.md) |
 | Fetch covers and screenshots through ROMM | `fetch-media` | [Covers and screenshots](#covers-and-screenshots) |
-| Link local media and cached text into XML | `gen-gamelist` | [Gamelist generation](#gamelistxml-generation) |
+| Generate/enrich XML, with local-first media and ROMM fallback | `gen-gamelist` | [Gamelist generation](#gamelistxml-generation) |
 | Rename, normalize or recycle media | Maintenance commands | [Media maintenance](MEDIA_MAINTENANCE.md) |
 
 ## Audit and fill missing media
@@ -63,6 +66,7 @@ python3 romcurator.py gen-gamelist                              # dry-run all sy
 python3 romcurator.py gen-gamelist --systems snes,megadrive,n64 # dry-run specific systems
 python3 romcurator.py gen-gamelist --execute                    # write all systems
 python3 romcurator.py gen-gamelist --systems snes,n64 --execute # write specific systems
+python3 romcurator.py gen-gamelist --systems snes --offline --execute # local files/cache only
 ```
 
 The command prints its mode immediately, reports database/XML stages, and shows
@@ -76,17 +80,40 @@ not remove that latency; large libraries can still take time to validate media.
 
 For each system, the tool:
 
-1. Queries the inventory database for all ROMs.
-2. Resolves media assets from subfolders (see naming conventions below).
-3. Reads cached metadata from ROMM (name, rating, year, genre, players, description,
-   developer, publisher) and from MAME (manufacturer for arcade ROMs).
-4. Fills missing text fields while preserving existing user text, attributes,
-   custom fields, comments, folder entries, and unrelated games.
-5. Writes changed XML atomically to `<system>/gamelist.xml`, with a backup under
+1. Refreshes inventory for the selected systems, including unlisted ROMs.
+2. Reads existing XML and prepares new game entries without discarding old entries.
+3. Resolves valid explicit media references, recognized media folders and their
+   subdirectories. Exact ROM stems take priority; recursive fallback requires a
+   unique owner. Ambiguous matches are reported, never guessed.
+4. Fills missing text from cached ROMM, MAME and direct-scraper data, while preserving
+   existing user text, attributes, custom fields, comments, folders and unrelated games.
+5. Only after those local checks, queries ROMM for still-missing media or standard
+   text fields (description, rating, release date, developer, publisher, genre, players).
+   Valid local assets are linked, never downloaded again. Missing text alone causes
+   metadata lookup without downloading local media.
+6. Writes changed XML atomically to `<system>/gamelist.xml`, with a backup under
    `<system>/.curator-backups/`. Malformed XML and duplicate paths are refused.
 
+Execution uses ROMM automatically when configured. `--offline` disables all provider
+requests; without credentials it also completes using local files/cache only. Preview
+always stays offline and uses a disposable inventory. No separate `inventory` or
+`romm-sync` command is required. Shared arcade XML is merged and written once.
+Existing entries whose ROM is missing are retained but not scraped. In-root absolute
+game/media paths are recognized; user-authored names and metadata are preserved.
+Close the frontend before execution so a later frontend save cannot replace these changes.
+
+**EmulationStation compatibility.** Batocera's save code merges XML and its cleanup
+code resolves conventional local media names and adds unlisted entries. The NAS
+generator follows that XML structure and local-first lookup, while retaining missing
+entries and files instead of copying destructive cleanup behavior.
+See [Batocera's implementation](https://github.com/batocera-linux/batocera-emulationstation/blob/master/es-app/src/Gamelist.cpp).
+Gamelist refresh and scraping are distinct frontend operations; rom-curator combines
+local generation with a missing-only ROMM fallback.
+
 ES-DE uses these gamelists for text metadata; its filename-based media tree needs
-separate device export integration; see [current limits](ROMM_MEDIA.md).
+the [device export adapter](WORKFLOWS.md#device-setup). ES-DE normally reads XML from
+its own gamelist root and media by ROM filename, rather than NAS XML media paths.
+See the [ES-DE gamelist reference](https://gitlab.com/es-de/emulationstation-de/-/raw/master/INSTALL.md#gamelistxml).
 
 Two media naming conventions are supported automatically. Valid explicit XML
 references and exact full-stem names take priority over parsed-title fallbacks;
@@ -141,9 +168,9 @@ Existing XML text takes priority. For missing fields, source priority is:
 | `<genre>` | ROMM IGDB genres → cached scraper genre |
 | `<players>` | ROMM player_count → cached scraper players |
 
-`gen-gamelist` requires `romm-sync` to have been run for ROMM fields to be
-populated. Systems with no ROMM sync data still get a valid gamelist from local
-media files and MAME data.
+Cached data is used first. With `--execute` and ROMM credentials, missing fields can
+be fetched on demand even without a previous `romm-sync`. ROMM must already have the
+upstream resources; rom-curator does not initiate a server-side scan.
 
 ## Covers and screenshots
 

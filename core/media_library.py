@@ -28,7 +28,8 @@ class LocalGame:
 
 def load_library(config: dict, mappings: dict, systems: list[str] | None,
                  types: list[str], *, rom_file: str | Path | None = None,
-                 progress: Callable[[str], None] | None = None
+                 progress: Callable[[str], None] | None = None,
+                 xml_roots: dict[Path, ET.Element] | None = None,
                  ) -> tuple[list[LocalGame], dict[Path, ET.Element]]:
     def report(message: str) -> None:
         if progress is not None:
@@ -73,6 +74,7 @@ def load_library(config: dict, mappings: dict, systems: list[str] | None,
     entries = {}
     title_counts = Counter()
     identities = Counter()
+    stem_owners = Counter()
     # Include all local owners in collision checks even for a subset request.
     last_update = monotonic()
     for number, row in enumerate(rows, 1):
@@ -97,6 +99,7 @@ def load_library(config: dict, mappings: dict, systems: list[str] | None,
         title = str(row["title"] or rom.stem)
         title_counts[(root, title.casefold())] += 1
         identities[(root, parent.casefold(), rom.stem.casefold())] += 1
+        stem_owners[(root, rom.stem.casefold())] += 1
         games.append(LocalGame(system, title, str(row["relative_path"]), rom, root,
                                xml_path, parent, {}, {}))
     if target is not None:
@@ -111,8 +114,8 @@ def load_library(config: dict, mappings: dict, systems: list[str] | None,
             continue
         if game.root not in roots:
             report(f"Reading gamelist and checking media folders: {game.root}")
-            roots[game.root] = read_gamelist(game.root / "gamelist.xml")
-            entries[game.root] = game_entries(roots[game.root])
+            roots[game.root] = xml_roots[game.root] if xml_roots is not None and game.root in xml_roots else read_gamelist(game.root / "gamelist.xml")
+            entries[game.root] = game_entries(roots[game.root], path_root=game.root)
             indices[game.root] = MediaIndex(game.root)
         existing = entries[game.root].get(path_key(game.xml_path))
         if existing is not None:
@@ -121,7 +124,8 @@ def load_library(config: dict, mappings: dict, systems: list[str] | None,
         for kind in types:
             state = inspect_media(indices[game.root], game.rom.stem, game.title, kind,
                                   parent=game.parent, existing=game.existing.get(kind),
-                                  allow_title=title_counts[(game.root, game.title.casefold())] == 1)
+                                  allow_title=title_counts[(game.root, game.title.casefold())] == 1,
+                                  allow_recursive=stem_owners[(game.root, game.rom.stem.casefold())] == 1)
             if game.collision and state.status != "linked":
                 state = MediaState("ambiguous", broken_reference=state.broken_reference)
             game.media[kind] = state

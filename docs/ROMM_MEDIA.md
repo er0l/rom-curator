@@ -110,6 +110,8 @@ Global options such as `--roms`, `--database` and `--config` precede the command
 `--refresh` refreshes current ROMM records, not upstream providers. It never
 replaces existing local media. `--no-gamelist` acquires media without writing XML;
 `gen-gamelist --execute` can integrate it later using synchronized ROMM metadata.
+It now refreshes inventory and uses local media/cache first, with ROMM fallback
+for remaining gaps. Add `--offline` for linking and cached text without requests.
 
 ## Understanding local media status
 
@@ -137,7 +139,7 @@ python3 romcurator.py inventory --systems snes
 
 # Preview local XML integration, then apply it
 python3 romcurator.py gen-gamelist --systems snes
-python3 romcurator.py gen-gamelist --systems snes --execute
+python3 romcurator.py gen-gamelist --systems snes --offline --execute
 ```
 
 Generation also integrates other supported local media types and fills missing
@@ -220,9 +222,10 @@ duplicate paths and detected concurrent edits are refused.
 Cleanup remains a separate `clean-media` dry run / explicit recycling operation;
 full XML ownership and inventory-completeness hardening are still planned.
 Flat manuals and full-stem suffix assets are included in metadata exports.
-Nested-media export, filtered destination gamelists and ES-DE media deployment
-remain separate implementation work. Acquiring media updates the NAS library;
-it does not deploy a Steam Deck media tree.
+The [device sync workflow](WORKFLOWS.md) supports nested media, filtered destination
+gamelists and ES-DE media deployment. Legacy `build --with-metadata` remains limited
+to flat media and copies the NAS XML. Acquiring media updates the NAS library;
+device sync is the separate deployment step.
 
 For the optional direct adapter, see [ScreenScraper setup](SCRAPING.md) and pass
 `--provider screenscraper` explicitly. No direct-adapter credentials are needed

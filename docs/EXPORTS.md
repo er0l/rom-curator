@@ -4,6 +4,10 @@
 
 Build a selection once, inspect it, then transfer the selected files to a device.
 
+For everyday use, [device sync](WORKFLOWS.md#update-a-device) handles this sequence
+and generates filtered frontend output automatically. This page documents the
+individual legacy manifest tools.
+
 - [Preview the selection](#preview-the-selection)
 - [Write a manifest](#write-a-manifest)
 - [Refresh after changing a profile](#refresh-after-changing-a-profile)
@@ -46,8 +50,8 @@ Each `.files` list contains paths relative to that system's NAS folder.
 Generating a manifest never copies or hardlinks ROM data.
 
 `--with-metadata` adds matching local media and existing gamelists. The current
-export supports flat media folders. Nested media export, filtered per-device
-gamelists and ES-DE filename-based media deployment remain future work. An
+export supports flat media folders. For nested media, filtered per-device
+gamelists and ES-DE filename-based media deployment, use [device sync](WORKFLOWS.md). An
 included gamelist is the existing NAS XML, so it can contain games outside the
 selection. See [media integration](MEDIA.md) before relying on frontend exports.
 

@@ -5,6 +5,20 @@
 All commands start with `python3 romcurator.py`. Use `--help` after a command for
 its complete argument list. The links below explain the workflows and examples.
 
+## Everyday workflows
+
+| Command | Purpose | Writes |
+| --- | --- | --- |
+| [`status`](WORKFLOWS.md#inspect-readiness) | Show saved inventory overview and library/cache/device readiness | None |
+| [`menu`](WORKFLOWS.md#guided-menu) | Guided task selection; also opens when run without arguments in a terminal | Only after confirmation; reports have their own prompt |
+| [`library`](WORKFLOWS.md#refresh-the-library) `refresh [SYSTEMS]` | Refresh inventory and configured ROMM cache in order | Saved metadata with `--execute`; preview uses temporary SQLite |
+| [`media`](WORKFLOWS.md#complete-media) `complete [SYSTEMS]` | Inventory, local linking, ROMM downloads, XML and final coverage | Inventory/media/cache/XML with `--execute` |
+| [`device`](WORKFLOWS.md#update-a-device) `sync PROFILE` | Inventory, selection, frontend output and transfer | Inventory/device/receipt with `--execute`; no destination deletion |
+
+Use `./romcurator --advanced-help` to list the individual tools below.
+They are also grouped under Menu > All tools by function. See the
+[feature map](FEATURE_MAP.md) for coverage and remaining guided forms.
+
 ## Inventory, systems and profiles
 
 | Command | Purpose | Writes |
@@ -38,7 +52,7 @@ its complete argument list. The links below explain the workflows and examples.
 | [`media-report`](MEDIA.md) | Audit local media and XML references | None; `--json` prints JSON |
 | [`scrape-media`](MEDIA.md) | Plan or fetch missing media, using ROMM by default | Media/cache/XML with `--execute`; `--lookup` only checks availability |
 | [`fetch-media`](MEDIA.md#covers-and-screenshots) | Fetch ROMM covers/screenshots or explicit types | Media/cache/XML with `--execute` |
-| [`gen-gamelist`](MEDIA.md#gamelistxml-generation) | Integrate local media and cached text into XML | XML and backups with `--execute` |
+| [`gen-gamelist`](MEDIA.md#gamelistxml-generation) | Refresh inventory, add ROM entries, link local media/cache, then fetch missing ROMM media/text | Inventory/cache/media/XML/backups with `--execute`; `--offline` disables ROMM |
 | [`rename-media`](MEDIA_MAINTENANCE.md) | Align media names with ROM filenames | Renames with `--execute` |
 | [`normalize-media`](MEDIA_MAINTENANCE.md) | Normalize supported media naming conventions | Renames with `--execute` |
 | [`clean-media`](MEDIA_MAINTENANCE.md) | Preview/recycle media using existing cleanup heuristics | Recycle moves with `--execute` |

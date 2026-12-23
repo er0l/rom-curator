@@ -102,7 +102,8 @@ For Steam Deck, retain this NAS structure and translate during export to
 Nested ROM directories are mirrored inside each media category. ES-DE media
 lookup uses the ROM filename, while its gamelists still carry text metadata.
 The media destination is configured in ES-DE; do not assume its default location
-matches an EmuDeck installation. Dedicated ES-DE media export is planned.
+matches an EmuDeck installation. [Device sync](WORKFLOWS.md#device-setup) performs
+this translation and deploys text XML to the configured ES-DE gamelist root.
 See the [ES-DE guide](https://gitlab.com/es-de/emulationstation-de/-/raw/master/USERGUIDE.md#manually-copying-game-media-files).
 
 ## Checking the archive

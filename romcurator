@@ -1,0 +1,5 @@
+#!/usr/bin/env python3
+"""Convenience launcher; activate the project virtual environment first."""
+from romcurator import main
+
+raise SystemExit(main())

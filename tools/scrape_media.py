@@ -99,7 +99,7 @@ def _run_screenscraper(config: dict, mappings: dict, *, systems: list[str] | Non
         raise ValueError("--limit must be positive")
     games, xml_roots = load_library(config, mappings, systems, types, rom_file=rom_file)
     originals = {root: deepcopy(xml) for root, xml in xml_roots.items()}
-    xml_entries = {root: game_entries(xml) for root, xml in xml_roots.items()}
+    xml_entries = {root: game_entries(xml, path_root=root) for root, xml in xml_roots.items()}
     settings = config.get("screenscraper") or {}
     if not isinstance(settings, dict):
         raise ValueError("screenscraper must be a mapping")
