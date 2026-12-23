@@ -11,6 +11,7 @@ from dotenv import load_dotenv
 
 from core.media_download import download_url
 from core.media_provider import GameResult, ScraperError, StopScraping
+from core.dates import gamelist_year
 
 
 RESOURCE_PREFIX = "/assets/romm/resources/"
@@ -81,8 +82,9 @@ def result_from_record(record: dict) -> GameResult:
                           ("publisher", "publisher"), ("genres", "genre"), ("player_count", "players")):
         if record.get(source):
             metadata[field] = str(record[source]).split(";")[0] if source == "genres" else str(record[source])
-    if record.get("year"):
-        metadata["releasedate"] = f"{int(record['year']):04d}0101T000000"
+    date = gamelist_year(record.get("year"))
+    if date:
+        metadata["releasedate"] = date
     if record.get("total_rating") is not None:
         metadata["rating"] = f"{min(1, max(0, float(record['total_rating']) / 100)):.2f}"
     return GameResult(str(record["romm_id"]), metadata, media)

@@ -172,6 +172,25 @@ Cached data is used first. With `--execute` and ROMM credentials, missing fields
 be fetched on demand even without a previous `romm-sync`. ROMM must already have the
 upstream resources; rom-curator does not initiate a server-side scan.
 
+ROMM release dates accept Unix seconds or milliseconds, numeric timestamp strings,
+ISO dates and year values. Both XML export paths reject implausible cached years.
+Only a year is retained in the cache, so exported dates use January 1 of that year.
+
+For recovery from an older run that introduced invalid release dates, use the
+one-time repair helper with the backup from before that run:
+
+```bash
+python3 -m tools.repair_release_dates --system snes \
+  --backup /path/to/.curator-backups/gamelist-TIMESTAMP.xml \
+  --gamelist /path/to/gamelist.xml
+```
+
+The default is an offline preview. Add `--execute` to fetch fresh ROMM metadata
+and repair only invalid dates that were absent in that backup. Other fields and
+existing dates are preserved. Dates without a valid ROMM source are cleared;
+the current XML is backed up before writing. A failed request prevents the XML
+write. Run `romm-sync` afterwards to refresh older cached years as well.
+
 ## Covers and screenshots
 
 `fetch-media` uses the same authenticated ROMM pipeline as `scrape-media`, with

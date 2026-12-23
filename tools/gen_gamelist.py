@@ -37,6 +37,7 @@ from typing import Callable
 
 from core.media import cached_metadata, is_managed_media_path, read_gamelist, readonly_database, inspect_media, path_key, safe_path
 from core.gamelist import game_entries, merge_game, write_gamelist
+from core.dates import gamelist_year
 
 
 from core.media import MediaIndex as _MediaIndex, MEDIA_FIELDS as _MEDIA_FIELDS, find_media as _find_media
@@ -76,10 +77,7 @@ def _rating_str(value) -> str | None:
 
 
 def _releasedate_str(year) -> str | None:
-    try:
-        return f"{int(year)}0101T000000"
-    except (TypeError, ValueError):
-        return None
+    return gamelist_year(year)
 
 
 def _first(semicolon_str: str | None) -> str | None:

@@ -10,6 +10,7 @@ from pathlib import Path
 
 from .database import InventoryDatabase
 from .mappings import find_canonical_system
+from .dates import release_year
 
 try:
     import httpx
@@ -424,14 +425,4 @@ def _stem(filename: str | None) -> str | None:
 
 
 def _to_year(release) -> int | None:
-    if not release:
-        return None
-    try:
-        if isinstance(release, (int, float)):
-            return int(time.strftime("%Y", time.gmtime(release)))
-        s = str(release)
-        if len(s) >= 4 and s[:4].isdigit():
-            return int(s[:4])
-    except Exception:
-        pass
-    return None
+    return release_year(release)
