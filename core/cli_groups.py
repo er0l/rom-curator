@@ -108,6 +108,9 @@ def install_functional_groups(root: argparse._SubParsersAction) -> None:
                         mutex._group_actions.remove(arg)
                 for option in arg.option_strings:
                     parent._option_string_actions.pop(option, None)
+        # Python 3.11–3.13 reject empty mutex groups when formatting usage.
+        parent._mutually_exclusive_groups = [group for group in parent._mutually_exclusive_groups
+                                             if group._group_actions]
         for old, new in (option_names or {}).items():
             arg = parent._option_string_actions.pop(old)
             arg.option_strings = [new if opt == old else opt for opt in arg.option_strings]

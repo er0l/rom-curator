@@ -27,6 +27,7 @@ class FunctionalCommandTests(unittest.TestCase):
         for group in ('import', 'export', 'metadata', 'device', 'roms', 'scrape'):
             actions = next(a for a in root.choices[group]._actions if isinstance(a, argparse._SubParsersAction))
             for action in actions.choices:
+                self.assertTrue(all(mutex._group_actions for mutex in actions.choices[action]._mutually_exclusive_groups))
                 with self.subTest(group=group, action=action), \
                         patch('romcurator.load_config', side_effect=AssertionError('Help must not load config')), \
                         redirect_stdout(io.StringIO()) as output:
