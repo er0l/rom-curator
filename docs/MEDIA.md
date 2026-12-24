@@ -8,20 +8,191 @@ For everyday use, [media complete](WORKFLOWS.md#complete-media) handles inventor
 downloads and XML in one workflow. The individual commands below remain available.
 
 - [Choose a workflow](#choose-a-workflow)
+- [Compare and copy missing media](#compare-and-copy-missing-media)
+- [Map differently named media before cleanup](#map-differently-named-media-before-cleanup)
 - [Audit and fill missing media](#audit-and-fill-missing-media)
 - [gamelist.xml Generation](#gamelistxml-generation)
 - [Covers and screenshots](#covers-and-screenshots)
 - [Cleanup and frontend layout](#cleanup-and-frontend-layout)
+
+If enrichment stops with `Duplicate game path in gamelist`, follow the
+[FAQ recovery steps](FAQ.md#why-does-metadata-enrich-report-a-duplicate-game-path)
+to consolidate repeated XML entries, then rerun enrichment.
 
 ## Choose a workflow
 
 | Task | Command | Detailed guide |
 | --- | --- | --- |
 | Check missing, unlinked or invalid media | `metadata audit` | [ROMM media audit](ROMM_MEDIA.md) |
+| Compare two media trees and copy missing files | `metadata compare --source PATH --target PATH` | [Media consolidation](#compare-and-copy-missing-media) |
+| Rescue copied media whose card ROM names differ from NAS ZIP names | `metadata map-media --system SYSTEM --source PATH --target PATH` | [Media rescue](#map-differently-named-media-before-cleanup) |
 | Preview or download missing media | `scrape fetch` | [ROMM provider and lookup](ROMM_MEDIA.md) |
 | Fetch covers and screenshots through ROMM | `scrape fetch-romm` | [Covers and screenshots](#covers-and-screenshots) |
 | Generate/enrich XML, with local-first media and ROMM fallback | `metadata enrich` | [Gamelist generation](#gamelistxml-generation) |
 | Rename, normalize or recycle media | Maintenance commands | [Media maintenance](MEDIA_MAINTENANCE.md) |
+
+## Compare and copy missing media
+
+Compare local media folders without a device profile, inventory database,
+gamelist or provider connection. Pass two existing system directories, ROM roots
+with identical system-folder names, or individual media directories. Matching
+uses the complete relative path, including nested directories and filename case;
+it does not flatten basenames or translate device aliases or media layouts.
+
+```bash
+# Preview a system and list individual files
+./romcurator metadata compare --source /media/card/roms/gba --target /mnt/storage/roms/gba --detail
+
+# Copy only missing files after reviewing the comparison
+./romcurator metadata compare --source /media/card/roms/gba --target /mnt/storage/roms/gba --execute
+
+# Or compare individual media directories
+./romcurator metadata compare --source /media/card/roms/gba/images --target /mnt/storage/roms/gba/images --detail
+```
+
+| Result | Behavior |
+| --- | --- |
+| Identical contents | Same relative path and SHA-256; no copy |
+| Different contents | Same path but different size or SHA-256, including equal-size differences; retain the target |
+| Missing from target | Propose a copy; `--execute` creates needed subdirectories and copies the file |
+| Only in target | Retain the file |
+| Blocked path | A directory/file obstruction or different path casing prevents copying; report and skip it |
+
+The command prints how many media files it found on each side. If the source
+count is zero, check that the selected path contains actual media files;
+empty `images/` or `videos/` directories alone produce no comparison entries.
+
+Supported extensions are PNG, JPG/JPEG, WebP, GIF, BMP, SVG, AVIF, MP4, AVI, MKV,
+WebM, MOV and PDF, case-insensitively. These files are considered anywhere beneath
+the supplied roots; select a media subdirectory to limit the scope. Hidden paths
+(including `.curator-backups`) and `save`, `saves`, `states`, `savestates` and `savegames`
+directories are excluded. ROM payloads, XML (including `gamelist.xml`), databases
+and other file types are excluded. Matching bytes do not certify a valid or
+playable image/video/manual; the command copies files without format conversion.
+
+Preview writes no files. Execution rechecks source observations, stages and
+SHA-256-verifies each copy, then publishes it without replacing an existing path.
+Read-back verification uses the staging file's original open handle so cached
+pathname timestamps on CIFS/SMB shares do not cause false change errors.
+The source stays unchanged. Existing directories must be separate and must not
+contain one another; symlink roots, traversed directories and selected files are
+refused. Casing collisions inside either tree stop comparison before copying.
+Publication requires hard-link support on the target filesystem, as with the
+existing incoming media workflow; unsupported publication fails without exposing
+a partial final file.
+
+Differences are normal comparison results. Blocked paths return exit status 1;
+other unblocked missing files can still be copied. A later copy failure also
+returns 1 and retains completed copies, printed as `COPIED` paths. Rerun to compare
+current state and copy any remaining files. Nothing is deleted or overwritten.
+
+Generate or update XML separately once the files are consolidated:
+
+```bash
+./romcurator metadata enrich --systems gba --offline
+./romcurator metadata enrich --systems gba --offline --execute
+```
+
+After linking media, preview orphan cleanup against the refreshed ROM inventory:
+
+If those files came from differently named card ROMs, first run the
+[media-mapping step](#map-differently-named-media-before-cleanup) below. A filename
+mismatch alone does not establish that downloaded artwork is unwanted.
+
+```bash
+./romcurator metadata clean-media --systems gba --media-folders images,videos,manuals
+./romcurator metadata clean-media --systems gba --media-folders images,videos,manuals --execute
+```
+
+Replace `gba` with the system you consolidated, such as `cps2`. Enrichment
+refreshes the ROM-file index used by cleanup, so a separate inventory scan is
+not needed between these steps. The cleanup execution moves candidates into
+the configured recycle bin. Review the preview first: this legacy cleanup checks
+flat-folder filenames against ROM stems/titles and does not prove that an
+arbitrarily named or XML-referenced asset is orphaned. Leave `--superseded` and
+`--prefer-png` off when the goal is orphan cleanup alone. See
+[media cleanup limits](MEDIA_MAINTENANCE.md#ownership-and-cleanup-limits).
+
+For verified game associations, filename differences and missing XML field
+imports, use [`import metadata`](DEVICE_RECONCILIATION.md) instead. That workflow
+uses a device profile; file comparison makes no claims about which ROM owns an asset.
+
+## Map differently named media before cleanup
+
+Card ROMs such as `Adventure Island II (UE) [!].gb` can be the same game bytes as
+a differently named NAS ZIP. Their copied media still uses the card filename,
+so filename-based cleanup can incorrectly treat it as orphaned. Use the card's
+ROMs and original media to establish the association before cleaning:
+
+```bash
+./romcurator metadata map-media --system gb \
+  --source /run/media/erol/STORAGE/games-internal/roms/gb \
+  --target /mnt/storage/roms/gb \
+  --report /tmp/gb-media-map-preview.json --detail
+```
+
+Use one canonical `--system`, with its **system directory** on each side. For
+Game Gear use `--system gamegear` and the corresponding `gamegear/` directories.
+The system needs raw extensions declared in the mappings and must not be
+folder-based. No inventory, device profile, provider or existing NAS XML is needed.
+
+The mapper hashes raw cartridges and the decompressed contents of ZIPs, ignoring
+outer filenames, internal ZIP names and compression differences. A ZIP must
+contain exactly one payload with a declared extension. ROMs are bounded to
+64 MiB; empty/zero-filled payloads, corrupt archives, unsupported containers and
+different representations/headers remain for review. It does not normalize ROM
+headers or infer matches from titles, region tags or fuzzy similarity.
+
+Media ownership comes from the card gamelist when available, or a unique exact
+card-ROM stem plus a recognized media folder/suffix. Source paths must stay inside
+the system directory. A source ROM must have exactly one byte-identical target
+ROM; duplicate target copies are ambiguous. Shared media ownership and competing
+different assets are not resolved by first/last-file preference.
+
+The JSON report records verified ROM pairs, proposed destinations, ROM read errors
+and per-file review reasons. `remaining_target_orphan_candidates` lists additional
+filename-based candidates that the verified mappings did not rescue; it does not
+establish permission to remove them. Use a new report filename on every run.
+
+After reviewing, recompute and apply with a new outcome report:
+
+```bash
+./romcurator metadata map-media --system gb \
+  --source /run/media/erol/STORAGE/games-internal/roms/gb \
+  --target /mnt/storage/roms/gb \
+  --report /tmp/gb-media-map-applied.json --execute
+```
+
+Execution revalidates selected ROM identities and media observations. It creates
+verified, non-overwriting copies using the full NAS ROM stem, for example
+`images/<NAS ROM stem>-image.png`, `videos/<NAS ROM stem>-video.mp4` and
+`manuals/<NAS ROM stem>-manual.pdf`. Thumbnail, marquee, fanart and other supported
+artwork roles retain separate suffixes. Nested ROM parent paths are preserved.
+If media was already copied by `metadata compare`, an identical local copy is
+reused. Existing canonical media containing different bytes is reported as a
+conflict. No quality preference or automatic replacement is applied.
+
+Original media stays in place on both card and NAS. ROMs and gamelists are never
+rewritten. A failed execution retains completed copies; `COPIED` lines and an
+optional failed outcome report list those files. Rerunning recognizes existing
+identical canonical copies. Reports and hash calculations are the only preview
+outputs; there is no persistent payload cache for this action.
+
+Then generate XML links and review cleanup separately:
+
+```bash
+./romcurator metadata enrich --systems gb --offline
+./romcurator metadata enrich --systems gb --offline --execute
+./romcurator metadata clean-media --systems gb --media-folders images,videos,manuals
+```
+
+Keep cleanup in preview until unresolved mappings and remaining candidates have
+been reviewed. Only then add `--execute` to the cleanup action. Originals that
+remain referenced by custom XML can still be required; the legacy filename
+cleaner is not a complete XML ownership checker. The mapper preserves unsupported
+media bytes without conversion; linking still depends on the gamelist generator's
+supported formats. Full two-way metadata reconciliation remains a separate
+[`import metadata`](DEVICE_RECONCILIATION.md) workflow.
 
 ## Audit and fill missing media
 

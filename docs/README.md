@@ -31,6 +31,8 @@ options follow the action.
 | I want to… | Read |
 | --- | --- |
 | Audit missing media, fetch one game or link media into XML | [Media workflow](MEDIA.md) |
+| Compare media folders and copy missing artwork, videos or manuals | [Media consolidation](MEDIA.md#compare-and-copy-missing-media) |
+| Map copied media from differently named raw/ZIP ROMs before orphan cleanup | [Media rescue](MEDIA.md#map-differently-named-media-before-cleanup) |
 | Configure ROMM media or understand ES-DE limits | [ROMM media setup](ROMM_MEDIA.md) |
 | Use ScreenScraper directly instead of ROMM | [Optional ScreenScraper adapter](SCRAPING.md) |
 | Rename, normalize or clean existing media | [Media maintenance](MEDIA_MAINTENANCE.md) |
@@ -40,6 +42,7 @@ options follow the action.
 
 ## Reference
 
+- [FAQ](FAQ.md): common errors, including duplicate gamelist entries and automatic cleanup.
 - [Command reference](COMMANDS.md): all CLI commands, guide links and write behavior.
 - [Feature map](FEATURE_MAP.md): all original tools, workflow equivalents and guided-interface gaps.
 - [Architecture and development](DEVELOPMENT.md): module responsibilities and checks.

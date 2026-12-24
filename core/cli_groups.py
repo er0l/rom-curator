@@ -213,6 +213,35 @@ def install_functional_groups(root: argparse._SubParsersAction) -> None:
     status.add_argument('--json', metavar='NEW_PATH', help='Also save JSON; refuses an existing file')
     status.set_defaults(_dispatch_command='inventory', inventory_action='status')
 
+    compare = groups['metadata'].add_parser('compare',
+        help='Compare artwork, videos and manuals; copy missing files with --execute.',
+        description='Recursively compare media files by exact relative path and content. '
+        'Copy only missing target files with --execute; preserve existing files, ROMs and gamelists. '
+        'Source and target must be existing, separate local directories. No profile or inventory required.',
+        epilog='Example: romcurator metadata compare --source /media/card/roms/gba '
+               '--target /mnt/storage/roms/gba --detail')
+    compare.add_argument('--source', required=True, metavar='PATH', help='Incoming media or ROM/system directory')
+    compare.add_argument('--target', required=True, metavar='PATH', help='Existing destination directory with the same relative media layout')
+    compare.add_argument('--detail', action='store_true', help='Also list missing, identical and target-only files')
+    compare.add_argument('--execute', action='store_true', help='Copy missing media only (default: compare without writing)')
+    compare.set_defaults(_dispatch_command='metadata-compare')
+
+    mapping = groups['metadata'].add_parser('map-media',
+        help='Rescue media with different ROM names using verified raw/ZIP payload matches.',
+        description='Compare cartridge ROM payloads in two system directories, then map source '
+        'media to unique target ROM names. Preview by default; --execute creates verified media '
+        'copies without removing originals, overwriting target files or editing ROMs/XML. '
+        'Supports raw cartridge extensions declared for the system and single-payload ZIPs up to 64 MiB.',
+        epilog='Example: romcurator metadata map-media --system gb --source /media/card/roms/gb '
+               '--target /mnt/storage/roms/gb --report /tmp/gb-media-map.json')
+    mapping.add_argument('--system', required=True, metavar='SYSTEM', help='One canonical cartridge system, such as gb or gamegear')
+    mapping.add_argument('--source', required=True, metavar='PATH', help='Card system directory containing original ROMs and media')
+    mapping.add_argument('--target', required=True, metavar='PATH', help='NAS system directory containing target ROMs and optionally already-copied media')
+    mapping.add_argument('--detail', action='store_true', help='List every mapping and unresolved media file')
+    mapping.add_argument('--report', metavar='NEW_PATH', help='Save detailed JSON outside both roots; existing files are refused')
+    mapping.add_argument('--execute', action='store_true', help='Create mapped media copies; preserve original media and all ROM/XML files')
+    mapping.set_defaults(_dispatch_command='metadata-map-media')
+
 
 def dispatch_grouped_args(args: argparse.Namespace) -> None:
     """Route aliases to the existing dispatcher after group help is handled."""

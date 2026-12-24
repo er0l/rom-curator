@@ -83,6 +83,51 @@ class CleanupTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             run_cleanup(self.path, review=self.path, execute=True)
 
+    def test_first_policy_fills_missing_and_retains_original_values(self):
+        self.write('<game><path>a</path><name>First</name><desc /></game>'
+                   '<game><path>a</path><name>Second</name><desc>Filled</desc></game>')
+        before = self.path.read_bytes()
+        _, root, report = plan_cleanup(self.path, conflicts='first')
+        self.assertEqual(report['removed'], 1)
+        self.assertEqual(root.findtext('game/name'), 'First')
+        self.assertEqual(root.findtext('game/desc'), 'Filled')
+        self.assertEqual(report['groups'][0]['conflicts'][0]['resolution'], 'first')
+        self.assertIn('Second', report['groups'][0]['original_entries'][1])
+        self.assertEqual(self.path.read_bytes(), before)
+
+    def test_last_policy_uses_last_entry_even_if_value_repeated(self):
+        self.write('<game><path>a</path><name>A</name><desc>Keep</desc></game>'
+                   '<game><path>a</path><name>B</name></game>'
+                   '<game><path>a</path><name>A</name></game>')
+        _, root, report = plan_cleanup(self.path, conflicts='last')
+        self.assertEqual(root.findtext('game/name'), 'A')
+        self.assertEqual(root.findtext('game/desc'), 'Keep')
+        self.assertEqual(report['removed'], 2)
+
+    def test_explicit_resolution_overrides_policy_and_stale_ids_rejected(self):
+        self.write('<game><path>a</path><name>A</name></game>'
+                   '<game><path>a</path><name>B</name></game>')
+        _, _, report = plan_cleanup(self.path)
+        ident = report['groups'][0]['conflicts'][0]['id']
+        _, root, report = plan_cleanup(self.path, {ident: 1}, conflicts='first')
+        self.assertEqual(root.findtext('game/name'), 'B')
+        self.assertEqual(report['groups'][0]['conflicts'][0]['resolution'], 'explicit')
+        with self.assertRaises(ValueError):
+            plan_cleanup(self.path, {'stale': 0}, conflicts='first')
+
+    def test_policy_execution_backs_up_and_is_idempotent(self):
+        self.write('<game><path>a</path><name>A</name></game>'
+                   '<game><path>a</path><name>B</name></game>')
+        report_path = self.path.parent / 'automatic.json'
+        report = run_cleanup(self.path, conflicts='first', review=report_path, execute=True)
+        self.assertEqual(report['removed'], 1)
+        self.assertEqual(len(ET.parse(self.path).getroot().findall('game')), 1)
+        self.assertEqual(len(list(self.path.parent.glob('.curator-backups/*'))), 1)
+        self.assertEqual(json.loads(report_path.read_text())['conflict_policy'], 'first')
+        self.assertEqual(run_cleanup(self.path, conflicts='first', execute=True)['removed'], 0)
+        with self.assertRaises(ValueError):
+            plan_cleanup(self.path, conflicts='unknown')
+
 
 if __name__ == '__main__':
     unittest.main()

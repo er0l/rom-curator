@@ -12,6 +12,16 @@ The additional [`import roms`](IMPORT.md) CLI workflow audits GBA payloads and
 applies explicitly selected additions or zero-filled master recovery from a saved
 plan. It is not yet exposed through the guided menu.
 
+[`metadata compare --source PATH --target PATH`](MEDIA.md#compare-and-copy-missing-media)
+compares artwork, videos and manuals without a profile and copies missing files
+with `--execute`. ROMs, XML generation and existing target files remain separate.
+This additional action is available through the CLI; it has no guided menu form.
+
+[`metadata map-media --system SYSTEM --source PATH --target PATH`](MEDIA.md#map-differently-named-media-before-cleanup)
+rescues differently named cartridge media using verified raw/ZIP payload matches.
+Execution creates canonical copies and keeps originals for separate review and
+cleanup. This additional action also has no guided menu form.
+
 The full outgoing workflow is `export sync --device PROFILE`; incoming
 metadata/media uses `import metadata --device PROFILE --source PATH`. These
 aliases replace the everyday `device sync PROFILE` / `--reconcile` forms in the

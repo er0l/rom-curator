@@ -17,8 +17,11 @@ def _signature(element: ET.Element) -> tuple:
             (element.text or '').strip(), tuple(_signature(c) for c in element))
 
 
-def plan_cleanup(path: Path, decisions: dict | None = None) -> tuple[ET.Element, ET.Element, dict]:
+def plan_cleanup(path: Path, decisions: dict | None = None, *,
+                 conflicts: str = 'review') -> tuple[ET.Element, ET.Element, dict]:
     """Merge complementary data; leave an entire group intact if unresolved."""
+    if conflicts not in ('review', 'first', 'last'):
+        raise ValueError('Conflict policy must be review, first, or last')
     original = read_gamelist(path)
     root = deepcopy(original)
     decisions = decisions or {}
@@ -27,19 +30,21 @@ def plan_cleanup(path: Path, decisions: dict | None = None) -> tuple[ET.Element,
         value = (game.findtext('path') or '').strip()
         if value:
             groups[path_key(value, path.parent)].append(game)
-    report = {'gamelist': str(path.absolute()), 'groups': [], 'removed': 0}
+    report = {'gamelist': str(path.absolute()), 'groups': [], 'removed': 0,
+              'conflict_policy': conflicts}
     known = set()
     for key, games in groups.items():
         if len(games) < 2:
             continue
         merged = deepcopy(games[0])
-        conflicts = []
+        group_conflicts = []
         # Attributes and all children (including custom/nested elements) matter.
         slots = [('text', '#text')] + [('attribute', k) for k in dict.fromkeys(k for g in games for k in g.attrib)]
         slots += [('element', k) for k in dict.fromkeys(c.tag for g in games for c in g)]
         for kind, tag in slots:
             variants = []
             signatures = []
+            last_choice = 0
             for game in games:
                 if kind == 'element':
                     value = [deepcopy(c) for c in game if c.tag == tag]
@@ -57,6 +62,8 @@ def plan_cleanup(path: Path, decisions: dict | None = None) -> tuple[ET.Element,
                 if signature is not None and signature not in signatures:
                     signatures.append(signature)
                     variants.append(value)
+                if signature is not None:
+                    last_choice = signatures.index(signature)
             if not variants:
                 continue
             choice = 0
@@ -64,12 +71,16 @@ def plan_cleanup(path: Path, decisions: dict | None = None) -> tuple[ET.Element,
                 ident = hashlib.sha256(repr((key, kind, '#comment' if tag is ET.Comment else str(tag), signatures)).encode()).hexdigest()
                 known.add(ident)
                 choice = decisions.get(ident)
+                resolution = 'explicit' if choice is not None else None
+                if choice is None and conflicts != 'review':
+                    choice = 0 if conflicts == 'first' else last_choice
+                    resolution = conflicts
                 if choice is not None and (type(choice) is not int or not 0 <= choice < len(variants)):
                     raise ValueError(f'Invalid resolution for {ident}')
-                conflicts.append({'id': ident, 'field': f"{kind}:{'#comment' if tag is ET.Comment else tag}",
+                group_conflicts.append({'id': ident, 'field': f"{kind}:{'#comment' if tag is ET.Comment else tag}",
                                   'values': variants if kind != 'element' else
                                   [[ET.tostring(c, encoding='unicode') for c in v] for v in variants],
-                                  'choice': choice})
+                                  'choice': choice, 'resolution': resolution})
             if choice is None:
                 continue
             if kind == 'text':
@@ -83,8 +94,8 @@ def plan_cleanup(path: Path, decisions: dict | None = None) -> tuple[ET.Element,
                     merged.remove(c)
                 for offset, c in enumerate(variants[choice]):
                     merged.insert(position + offset, deepcopy(c))
-        unresolved = any(c['choice'] is None for c in conflicts)
-        item = {'path': key, 'entries': len(games), 'conflicts': conflicts,
+        unresolved = any(c['choice'] is None for c in group_conflicts)
+        item = {'path': key, 'entries': len(games), 'conflicts': group_conflicts,
                 'action': 'review' if unresolved else 'merge',
                 'original_entries': [ET.tostring(g, encoding='unicode') for g in games]}
         report['groups'].append(item)
@@ -101,7 +112,7 @@ def plan_cleanup(path: Path, decisions: dict | None = None) -> tuple[ET.Element,
 
 
 def run_cleanup(path: Path, *, execute: bool = False, review: Path | None = None,
-                resolutions: Path | None = None) -> dict:
+                resolutions: Path | None = None, conflicts: str = 'review') -> dict:
     if not path.is_file() or path.is_symlink():
         raise ValueError('Provide an existing regular, non-symlink gamelist.xml')
     if review and (review.absolute() == path.absolute() or review.exists()):
@@ -109,7 +120,7 @@ def run_cleanup(path: Path, *, execute: bool = False, review: Path | None = None
     decisions = json.loads(resolutions.read_text()) if resolutions else {}
     if not isinstance(decisions, dict):
         raise ValueError('Resolutions must be a JSON object of conflict ID to value index')
-    original, root, report = plan_cleanup(path, decisions)
+    original, root, report = plan_cleanup(path, decisions, conflicts=conflicts)
     report['status'] = 'preview'
     # Publish review before XML so every original conflicting value is retained.
     if review:
@@ -117,6 +128,8 @@ def run_cleanup(path: Path, *, execute: bool = False, review: Path | None = None
             json.dump(report, handle, indent=2)
             handle.write('\n')
     pending = sum(g['action'] == 'review' for g in report['groups'])
+    if conflicts != 'review':
+        print(f'Conflict policy: {conflicts} non-empty value per field; explicit resolutions override', flush=True)
     print(f"Gamelist cleanup: {'EXECUTE' if execute else 'PREVIEW'}; "
           f"{len(report['groups'])} duplicate groups; {report['removed']} redundant entries "
           f"{'to remove' if not execute else 'selected for removal'}; {pending} groups need review", flush=True)

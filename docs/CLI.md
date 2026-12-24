@@ -20,7 +20,7 @@ lists its supported parameters. Help does not load the library or start work:
 | `inventory` | `status` (`report` alias), `scan`, `update`, `verify`, `systems`, `check`, `compare`, `details`, `mappings` | Saved catalog, file observations, hashes and folder mapping checks |
 | `import` | `roms`, `compare`, `metadata`, `review-deletions` | Plan GBA payload consolidation, bring back missing metadata/media, or review legacy device deletions |
 | `export` | `plan`, `sync`, `build`, `refresh`, `transfer` | Select games and distribute them using a device profile |
-| `metadata` | `status`, `audit`, `enrich`, `cleanup-gamelist`, `refresh`, `import-arcade`, `import-compat`, `arcade-report`, `rename-media`, `normalize-media`, `clean-media` | Inspect, consolidate and maintain metadata and media |
+| `metadata` | `status`, `audit`, `compare`, `map-media`, `enrich`, `cleanup-gamelist`, `refresh`, `import-arcade`, `import-compat`, `arcade-report`, `rename-media`, `normalize-media`, `clean-media` | Inspect, consolidate and maintain metadata and media |
 | `device` | `list`, `show`, `add-systems`, `remove-systems`, `sync`, `review` | Inspect/edit profiles and use existing device workflows |
 | `scrape` | `fetch`, `fetch-romm` | Look up and fetch missing resources, primarily from ROMM |
 | `roms` | `zip`, `dedup`, `check-zips`, `playlists`, `curate`, `compare`, `check-dat` | Inspect and maintain ROM payload files |
@@ -55,6 +55,35 @@ and sizes; it does not verify payload identity or account for layout routing:
   --source /run/media/erol/STORAGE/games-internal/roms/gba \
   --target /mnt/storage/roms/gba --detail
 ```
+
+To consolidate artwork, videos and manuals by file path, use the equivalent
+media-only comparison:
+
+```bash
+./romcurator metadata compare --source /media/card/roms/gba --target /mnt/storage/roms/gba --detail
+./romcurator metadata compare --source /media/card/roms/gba --target /mnt/storage/roms/gba --execute
+```
+
+This compares contents at exact relative paths and copies only absent files.
+It needs no profile, inventory or gamelist, and leaves ROMs/XML and existing
+target files untouched. Both directories must exist and use the same relative
+media layout; no filename or system-alias translation is performed. See
+[media comparison](MEDIA.md#compare-and-copy-missing-media). XML generation with
+`metadata enrich` remains a separate step after consolidating the files.
+
+When source/card ROMs use different names or raw files instead of NAS ZIPs, use
+[`metadata map-media`](MEDIA.md#map-differently-named-media-before-cleanup) before
+cleaning orphan candidates:
+
+```bash
+./romcurator metadata map-media --system gb --source /media/card/roms/gb --target /mnt/storage/roms/gb --report /tmp/gb-media-map-preview.json
+```
+
+This uses singular `--system` and two system directories. It matches uncompressed
+cartridge bytes, then proposes NAS-stem copies of media linked through the card
+XML or exact card-ROM stems. Add `--execute` and a new report path to create the
+copies; original media, ROMs and XML remain unchanged. Unverified or conflicting
+media remains for review and must not be blindly recycled.
 
 Import missing metadata/media for verified matching ROMs using the device's
 profile and target layout. Start with a preview and inspect its JSON report:

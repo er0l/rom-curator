@@ -84,6 +84,11 @@ The current top-level `mame2003-plus/` mapping uses its own media directory.
 
 ## metadata clean-media
 
+For media copied from differently named card ROMs, first run
+[`metadata map-media`](MEDIA.md#map-differently-named-media-before-cleanup).
+It verifies raw/ZIP cartridge payload identities and creates NAS-stem media
+copies while preserving originals. Review unresolved items before cleanup.
+
 Remove orphaned media files — images, videos, boxart, wheel art, and other
 scraper assets — whose corresponding ROM no longer exists in the inventory.
 
@@ -165,9 +170,23 @@ Apply the reviewed choices with:
 ./romcurator metadata cleanup-gamelist --gamelist /mnt/storage/roms/gba/gamelist.xml --resolutions /tmp/gba-choices.json --review /tmp/gba-resolved-review.json --execute
 ```
 
-Review paths must be new files. Without `--resolutions`, execution consolidates
-only groups with no conflicting values. There is no automatic first/last-entry
-preference. Unknown or changed conflict IDs are rejected. The first entry's
+For automatic consolidation without a resolutions file, choose a conflict policy:
+
+```bash
+./romcurator metadata cleanup-gamelist --gamelist /mnt/storage/roms/gb/gamelist.xml --conflicts first --review /tmp/gb-automatic-preview.json
+./romcurator metadata cleanup-gamelist --gamelist /mnt/storage/roms/gb/gamelist.xml --conflicts first --execute
+```
+
+`--conflicts first` keeps the first non-empty value for each field in XML entry
+order, filling missing fields from other entries. `--conflicts last` prefers the
+last non-empty value instead. These policies resolve every conflicting field,
+including personal play data, attributes and custom elements; they do not verify
+which game facts are correct. The optional report retains all original entries
+and records the chosen values. Explicit `--resolutions` choices override the policy.
+
+Review paths must be new files. The default `--conflicts review` consolidates
+only groups with no unresolved conflicting values.
+Unknown or changed conflict IDs are rejected. The first entry's
 position and ROM path spelling are retained. XML is backed up in the system's
 `.curator-backups/` directory, and concurrent XML changes are refused. Reports
 may contain personal play history; keep them private. A saved report describes

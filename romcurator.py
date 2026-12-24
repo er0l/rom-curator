@@ -113,7 +113,21 @@ def main(argv: list[str] | None = None) -> int:
                     success = sync_device(config, args.name, _parse_systems(args.systems), execute=args.execute,
                                           dest=args.dest, media_dest=args.media_dest, gamelists_dest=args.gamelists_dest)
             return 0 if success else 1
-        if args.command == "metadata":
+        if args.command == "metadata-map-media":
+            from core.media_mapping import map_media
+            mapping = _load_configured_mappings(config).get(args.system)
+            if not mapping or mapping.get('folder_based') or not mapping.get('extensions'):
+                raise ValueError('Media mapping requires one cartridge system with declared raw extensions')
+            map_media(Path(args.source), Path(args.target), system=args.system,
+                      extensions=set(mapping['extensions']), execute=args.execute, detail=args.detail,
+                      report_path=Path(args.report) if args.report else None)
+            return 0
+        elif args.command == "metadata-compare":
+            from core.metadata_compare import run_metadata_compare
+            result = run_metadata_compare(Path(args.source), Path(args.target),
+                                          detail=args.detail, execute=args.execute)
+            return 1 if result.blocked else 0
+        elif args.command == "metadata":
             from core.arcade import run_arcade_import
             run_arcade_import(config, xml_path=args.xml, reset=args.reset, version=args.version)
         elif args.command == "inventory":
@@ -246,7 +260,8 @@ def main(argv: list[str] | None = None) -> int:
             from tools.cleanup_gamelist import run_cleanup
             run_cleanup(Path(args.gamelist), execute=args.execute,
                         review=Path(args.review) if args.review else None,
-                        resolutions=Path(args.resolutions) if args.resolutions else None)
+                        resolutions=Path(args.resolutions) if args.resolutions else None,
+                        conflicts=args.conflicts)
         elif args.command == "gen-gamelist":
             from core.workflows import enrich_gamelists
             if not enrich_gamelists(config, _parse_systems(args.systems), execute=args.execute, offline=args.offline):
@@ -560,6 +575,8 @@ def build_parser() -> argparse.ArgumentParser:
     cleanup_parser.add_argument("--gamelist", required=True, help="Path to an existing gamelist.xml")
     cleanup_parser.add_argument("--review", help="Write detailed review JSON to a new file (contains original entries)")
     cleanup_parser.add_argument("--resolutions", help="JSON object mapping reviewed conflict IDs to zero-based value indices")
+    cleanup_parser.add_argument("--conflicts", choices=("review", "first", "last"), default="review",
+                                help="Conflicting fields: preserve for review (default), or keep first/last non-empty value; explicit resolutions override")
     cleanup_parser.add_argument("--execute", action="store_true", help="Apply resolved merges with XML backup (default: preview)")
     gen_gamelist_parser = subparsers.add_parser("gen-gamelist", help="Add missing ROM entries, link local media first, then fetch missing metadata/media from ROMM")
     gen_gamelist_parser.add_argument("--systems", metavar="SYSTEM,...", help="Only process these systems, comma-separated  (default: all)")

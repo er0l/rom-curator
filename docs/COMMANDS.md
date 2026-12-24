@@ -97,9 +97,11 @@ not additional required sync steps. `export plan`, `build` and `refresh` accept
 | --- | --- | --- |
 | [`metadata status`](INVENTORY.md#status-and-reports) | Read saved catalog metadata/media counts | Optional new `--json PATH` report |
 | [`metadata audit`](MEDIA.md) | Inspect current local media and XML references | None; `--json` prints JSON to stdout |
+| [`metadata compare`](MEDIA.md#compare-and-copy-missing-media) `--source PATH --target PATH [--detail]` | Compare media by relative path/content without a profile | Missing artwork/video/manual copies with `--execute`; existing files, ROMs and gamelists are unchanged |
+| [`metadata map-media`](MEDIA.md#map-differently-named-media-before-cleanup) `--system SYSTEM --source PATH --target PATH` | Match raw/ZIP cartridge payloads and rescue differently named media before orphan cleanup | Verified copies under NAS ROM stems with `--execute`; originals and XML retained; optional new `--report` JSON |
 | [`metadata enrich`](MEDIA.md#gamelistxml-generation) | Refresh inventory, add ROM entries, link local media/cache, then fetch remaining ROMM gaps | Inventory/cache/media/XML/backups with `--execute`; offline preview by default; `--offline` disables provider requests |
 | [`metadata refresh`](ROMM_SYNC.md) | Refresh the whole ROMM cache | SQLite immediately; `--reset` clears it first |
-| [`metadata cleanup-gamelist`](MEDIA_MAINTENANCE.md#metadata-cleanup-gamelist) `--gamelist PATH` | Consolidate duplicate XML paths; preserve unresolved conflicts | XML/backups with `--execute`; optional new `--review` JSON even in preview |
+| [`metadata cleanup-gamelist`](MEDIA_MAINTENANCE.md#metadata-cleanup-gamelist) `--gamelist PATH` | Consolidate duplicate XML paths; `--conflicts first\|last` resolves conflicts automatically (default: review) | XML/backups with `--execute`; optional new `--review` JSON even in preview |
 | [`metadata rename-media`](MEDIA_MAINTENANCE.md#metadata-rename-media) | Align media filenames | Renames with `--execute` |
 | [`metadata normalize-media`](MEDIA_MAINTENANCE.md#metadata-normalize-media) | Normalize media folders/names | Moves/renames with `--execute` |
 | [`metadata clean-media`](MEDIA_MAINTENANCE.md#metadata-clean-media) | Review existing cleanup heuristics | Recycle moves with `--execute` |
@@ -110,8 +112,14 @@ not additional required sync steps. `export plan`, `build` and `refresh` accept
 | [`scrape fetch-romm`](MEDIA.md#covers-and-screenshots) | Fetch ROMM media; default types are image/screenshot | Media/cache/XML with `--execute` |
 
 Most local metadata/media actions accept `--systems SYSTEMS`. `metadata refresh`
-refreshes the entire ROMM cache and has no system filter. `scrape fetch` and
-`fetch-romm` also accept `--rom PATH` for one already inventoried ROM.
+refreshes the entire ROMM cache and has no system filter. `metadata compare` uses
+explicit existing local directories instead of `--systems` or `--device`; its
+only action options are `--source`, `--target`, `--detail` and `--execute`.
+`metadata map-media` also requires singular `--system` and accepts `--detail`,
+`--report NEW_PATH` and `--execute`. Both paths are system directories, rather
+than whole ROM roots. It has no inventory, device-profile or provider dependency.
+`scrape fetch` and `fetch-romm` also accept `--rom PATH` for one already
+inventoried ROM.
 `--lookup`, `--provider`, `--limit`, `--refresh` and `--no-gamelist` belong to
 `scrape fetch`; they are not options on `fetch-romm`.
 

@@ -12,6 +12,11 @@ root and `--report` for a new JSON review. The original
 `device sync PROFILE --reconcile --dest PATH --reconcile-report NEW_PATH` remains
 a compatibility route. Outgoing `export sync` has no reconciliation options.
 
+For simple media-file consolidation without a profile or XML changes, use
+[`metadata compare --source PATH --target PATH`](MEDIA.md#compare-and-copy-missing-media).
+It copies only missing artwork/videos/manuals with `--execute`; XML generation
+can be run separately afterward.
+
 ## Preview a system
 
 Run on the machine where the card is mounted and the NAS ROM root is accessible.

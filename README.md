@@ -70,6 +70,17 @@ To consolidate device metadata and export a selection, start with previews:
 ./romcurator export sync --device odroidgosuper --systems gba --dest /media/card/roms
 ```
 
+For a direct media-folder comparison without a profile, use
+`metadata compare --source /media/card/roms/gba --target /mnt/storage/roms/gba --detail`.
+Add `--execute` to copy missing artwork, videos and manuals while keeping existing
+target files and gamelists. Generate XML links separately afterward. See
+[media consolidation](docs/MEDIA.md#compare-and-copy-missing-media).
+
+If card and NAS ROM names differ, run `metadata map-media --system gb --source
+/media/card/roms/gb --target /mnt/storage/roms/gb` before cleaning orphan candidates.
+It verifies raw/ZIP cartridge payloads and proposes media copies under the NAS
+ROM names. See [media rescue](docs/MEDIA.md#map-differently-named-media-before-cleanup).
+
 Incoming metadata import fills gaps for matching ROMs. [GBA ROM import](docs/IMPORT.md)
 plans missing-payload additions and zero-filled master recovery. Imports for other
 systems and general overwrite decisions remain future work. See the
@@ -80,6 +91,10 @@ These actions preview by default; add `--execute` after reviewing each preview.
 `metadata enrich --systems gba --offline --execute` first if the master XML is
 missing. `export sync` refreshes inventory, selects games, prepares frontend
 files and transfers in order. It does not need a separate manifest build.
+
+If enrichment stops with `Duplicate game path in gamelist`, see the
+[FAQ cleanup workflow](docs/FAQ.md#why-does-metadata-enrich-report-a-duplicate-game-path)
+to merge repeated XML entries automatically before rerunning enrichment.
 
 Global path options go before the group; action options go after the action:
 
