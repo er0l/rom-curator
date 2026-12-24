@@ -61,26 +61,26 @@ Activate the virtual environment and ensure inventory is current:
 ```bash
 source .venv/bin/activate
 python3 romcurator.py inventory update --systems snes
-python3 romcurator.py romm-sync
+python3 romcurator.py metadata refresh
 
 # Local files and XML references only
-python3 romcurator.py media-report --systems snes
+python3 romcurator.py metadata audit --systems snes
 
 # Entirely offline: uses synchronized ROMM availability
-python3 romcurator.py scrape-media --systems snes --limit 5
+python3 romcurator.py scrape fetch --systems snes --limit 5
 
 # Read current ROMM availability without writing local files/cache
-python3 romcurator.py scrape-media --systems snes --lookup --limit 5
+python3 romcurator.py scrape fetch --systems snes --lookup --limit 5
 
 # Download missing local resources and update XML
-python3 romcurator.py scrape-media --systems snes --execute --limit 5
+python3 romcurator.py scrape fetch --systems snes --execute --limit 5
 ```
 
-`scrape-media` defaults to `--provider romm` and `--types image,video,manual`.
+`scrape fetch` defaults to `--provider romm` and `--types image,video,manual`.
 Choose from `image,screenshot,marquee,video,manual`:
 
 ```bash
-python3 romcurator.py scrape-media --systems snes \
+python3 romcurator.py scrape fetch --systems snes \
   --types image,screenshot,marquee,video,manual --execute --limit 5
 ```
 
@@ -88,10 +88,10 @@ To process one game, use an absolute path or a path relative to the configured
 ROM root (including its system folder):
 
 ```bash
-python3 romcurator.py scrape-media --rom 'snes/Game (USA).zip'
-python3 romcurator.py scrape-media --rom 'snes/Game (USA).zip' --lookup
-python3 romcurator.py scrape-media --rom 'snes/Game (USA).zip' --execute
-python3 romcurator.py fetch-media --rom '/mnt/roms/snes/Game (USA).zip' \
+python3 romcurator.py scrape fetch --rom 'snes/Game (USA).zip'
+python3 romcurator.py scrape fetch --rom 'snes/Game (USA).zip' --lookup
+python3 romcurator.py scrape fetch --rom 'snes/Game (USA).zip' --execute
+python3 romcurator.py scrape fetch-romm --rom '/mnt/roms/snes/Game (USA).zip' \
   --types image,video,manual --execute
 ```
 
@@ -101,7 +101,7 @@ Missing, untracked, ambiguous, symlinked or outside-root paths fail before any
 network request or local writes. Other games' XML entries are preserved.
 `--rom` also works with the optional direct ScreenScraper provider.
 
-`fetch-media` uses the same authenticated pipeline. Its default types remain
+`scrape fetch-romm` uses the same authenticated pipeline. Its default types remain
 covers and screenshots for compatibility; pass `--types image,video,manual` to
 include other resources. Both commands default to offline previews.
 
@@ -109,7 +109,7 @@ Global options such as `--roms`, `--database` and `--config` precede the command
 `--limit` bounds games requiring media/text processing, not HTTP requests.
 `--refresh` refreshes current ROMM records, not upstream providers. It never
 replaces existing local media. `--no-gamelist` acquires media without writing XML;
-`gen-gamelist --execute` can integrate it later using synchronized ROMM metadata.
+`metadata enrich --execute` can integrate it later using synchronized ROMM metadata.
 It now refreshes inventory and uses local media/cache first, with ROMM fallback
 for remaining gaps. Add `--offline` for linking and cached text without requests.
 
@@ -118,7 +118,7 @@ for remaining gaps. Add `--offline` for linking and cached text without requests
 | Status | Meaning | Next step |
 | --- | --- | --- |
 | `linked` | A valid local file is referenced by the game's XML entry. | No acquisition needed. |
-| `unlinked` | A valid matching local file exists, but its XML reference is absent or broken. | Link it with `gen-gamelist --execute` or `scrape-media --execute`. |
+| `unlinked` | A valid matching local file exists, but its XML reference is absent or broken. | Link it with `metadata enrich --execute` or `scrape fetch --execute`. |
 | `missing` | No usable matching local file was found. | Check ROMM availability with `--lookup`, then acquire with `--execute`. |
 | `invalid` | A matching file fails format validation. | Inspect the file; acquisition leaves it untouched. |
 | `ambiguous` | Multiple owners or filename casing conflicts prevent safe selection. | Resolve the conflict before retrying. |
@@ -138,8 +138,8 @@ requests or downloads:
 python3 romcurator.py inventory update --systems snes
 
 # Preview local XML integration, then apply it
-python3 romcurator.py gen-gamelist --systems snes
-python3 romcurator.py gen-gamelist --systems snes --offline --execute
+python3 romcurator.py metadata enrich --systems snes
+python3 romcurator.py metadata enrich --systems snes --offline --execute
 ```
 
 Generation also integrates other supported local media types and fills missing
@@ -148,13 +148,13 @@ user metadata and unrelated games; it does not remove stale game entries.
 
 ## Progress and NAS performance
 
-`scrape-media` and `fetch-media` print the mode and selected ROM immediately,
+`scrape fetch` and `scrape fetch-romm` print the mode and selected ROM immediately,
 then report inventory, ROM checks and media stages. Single-ROM requests limit
 filesystem ownership checks to the game's shared system media root, retaining
 sibling checks to avoid ambiguous media associations. They read only that
 filename's ROMM cache records.
 
-`gen-gamelist` reports database/XML stages, elapsed time and periodic counts
+`metadata enrich` reports database/XML stages, elapsed time and periodic counts
 during ROM/media checks, followed by the final summary table. The **Entries**
 column includes preserved XML game entries; image/video/metadata counts describe
 the current selected inventory. These counts can differ without a failed run.
@@ -169,7 +169,7 @@ configuration uses the paths available on that machine.
 
 ## Matching, caching and download behavior
 
-`romm-sync` now caches ROMM-served media paths, ROM paths, byte sizes and hashes
+`metadata refresh` now caches ROMM-served media paths, ROM paths, byte sizes and hashes
 alongside merged text metadata. Existing databases are migrated additively.
 Run it after updating ROMM metadata to refresh offline availability. During
 execution, missing cached availability is refreshed from the matching ROMM detail
@@ -219,11 +219,11 @@ physical output path and written once by acquisition. Changed XML is saved
 atomically with previous contents in `<system>/.curator-backups/`. Malformed XML,
 duplicate paths and detected concurrent edits are refused.
 
-Cleanup remains a separate `clean-media` dry run / explicit recycling operation;
+Cleanup remains a separate `metadata clean-media` dry run / explicit recycling operation;
 full XML ownership and inventory-completeness hardening are still planned.
 Flat manuals and full-stem suffix assets are included in metadata exports.
-The [device sync workflow](WORKFLOWS.md) supports nested media, filtered destination
-gamelists and ES-DE media deployment. Legacy `build --with-metadata` remains limited
+The [export sync workflow](WORKFLOWS.md) supports nested media, filtered destination
+gamelists and ES-DE media deployment. Legacy `export build --with-metadata` remains limited
 to flat media and copies the NAS XML. Acquiring media updates the NAS library;
 device sync is the separate deployment step.
 
@@ -237,8 +237,8 @@ Run the disposable-fixture regression suite from the repository root:
 
 ```bash
 python3 -m unittest discover -s tests -q
-python3 romcurator.py mappings
-python3 romcurator.py profiles
+python3 romcurator.py inventory mappings
+python3 romcurator.py device list
 ```
 
 Tests use isolated ROM trees/databases and mocked provider HTTP; they do not

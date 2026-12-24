@@ -4,19 +4,20 @@
 
 Find candidates to review for library cleanup or a smaller device selection. These reports do not remove ROMs.
 
-## curate-report
+## roms curate
 
 Surface low-value ROMs by size — or, with `--top`, best-rated games — using
-cached ROMM/IGDB metadata. **Read-only — no files are moved or modified.**
+cached ROMM/IGDB metadata. ROMs and media are unchanged; a timestamped report is
+saved under `paths.reports` when configured.
 
 ```bash
-python3 romcurator.py curate-report                        # full sweep, low-value mode
-python3 romcurator.py curate-report --systems ps2,psp       # scoped, faster
-python3 romcurator.py curate-report --rating-threshold 60 --limit 50
+python3 romcurator.py roms curate  # full sweep, low-value mode
+python3 romcurator.py roms curate --systems ps2,psp  # scoped, faster
+python3 romcurator.py roms curate --rating-threshold 60 --limit 50
 
-python3 romcurator.py curate-report --top                   # best-rated games instead
-python3 romcurator.py curate-report --top --systems switch --limit 50
-python3 romcurator.py curate-report --top --rating-threshold 90   # only the very best
+python3 romcurator.py roms curate --top  # best-rated games instead
+python3 romcurator.py roms curate --top --systems switch --limit 50
+python3 romcurator.py roms curate --top --rating-threshold 90  # only the very best
 ```
 
 For each system, every ROM/game is checked against `romm_roms`. Default mode
@@ -50,7 +51,7 @@ duplicate "games".
 megacd) are supported — each game's subfolder (ROM + updates/DLC) is grouped
 and summed as one item, and matched against ROMM by folder/title name rather
 than raw filename, since that's how ROMM stores `fs_name` for these platforms
-(the same approach `gen-gamelist` uses).
+(the same approach `metadata enrich` uses).
 
 **Arcade/MAME sub-systems** (`arcade`, `mame2003-plus`, `cps1`, `cps2`, `cps3`,
 `neogeo`, `naomi`, `naomi2`, `atomiswave`) are excluded from the default
@@ -62,8 +63,8 @@ Neither mode is a verdict — IGDB rating reflects crowd opinion, not yours.
 Low-value mode will flag genuinely good niche/import-only titles right
 alongside actual filler; top mode can miss a beloved cult game that never
 accumulated IGDB votes. Move entries you agree with to the recycle bin
-manually (or with `dedup-roms`/`zip-roms` workflows where applicable) after
+manually (or with `roms dedup`/`roms zip` workflows where applicable) after
 reviewing.
 
-Like `report`, output is saved to a timestamped file under `paths.reports`
+Like `inventory details`, output is saved to a timestamped file under `paths.reports`
 when configured.

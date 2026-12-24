@@ -6,6 +6,13 @@ Use these task workflows instead of remembering the individual tool sequence.
 Run from the repository root with the virtual environment active. `./romcurator`
 and `python3 romcurator.py` run the same application.
 
+This page covers the guided menu and existing task workflows. The preferred
+grouped routes are `metadata enrich --systems SYSTEMS` for whole-system XML/media
+enrichment and `export sync --device PROFILE` for outgoing updates. `library refresh SYSTEMS`
+and `media complete SYSTEMS` keep positional system lists; do not replace those
+with `--systems`. See [functional commands](CLI.md) for the full
+inventory/import/enrichment/export sequence and [all options](COMMANDS.md).
+
 - [Guided menu](#guided-menu)
 - [Inspect readiness](#inspect-readiness)
 - [Refresh the library](#refresh-the-library)
@@ -43,7 +50,7 @@ Shows the saved inventory's games/files, system count, total size and five large
 systems, followed by NAS availability, inventory observations, ROMM configuration/cache,
 profile errors and last successful workflow transfers. Startup uses the same summary.
 It does not save a report, contact ROMM or devices, scan media, or create an inventory.
-The full `report` command retains its extension, region, duplicate and size breakdowns;
+The full `inventory details` command retains its extension, region, duplicate and size breakdowns;
 Maintenance > inventory report can generate that detailed saved report.
 An inventory timestamp is the latest observed
 file, not proof that every system is current. Use a scoped media preview for gaps.
@@ -85,9 +92,8 @@ run to avoid giving one game's media to another game.
 With no ROMM credentials, or with `--offline`, execution only links local media and
 cached ROMM descriptions. It needs no separate inventory or gamelist command.
 Existing user text/custom fields are preserved, and changed NAS XML is backed up.
-For whole systems, `media complete` and `gen-gamelist` now use the same local-first
-pipeline, including cached MAME and direct-provider text. `gen-gamelist --systems
-snes --execute` refreshes inventory, adds unlisted ROMs, links local media and asks
+For whole systems, `media complete` and `metadata enrich` now use the same local-first
+pipeline, including cached MAME and direct-provider text. `metadata enrich --systems snes --execute` refreshes inventory, adds unlisted ROMs, links local media and asks
 ROMM only for remaining gaps; add `--offline` to disable provider requests.
 
 The final coverage separates linked, unlinked, missing, invalid and ambiguous
@@ -99,9 +105,9 @@ This workflow does not trigger a ROMM server scan.
 ## Update a device
 
 ```bash
-./romcurator device sync r36s
-./romcurator device sync r36s --systems snes,gba --execute
-./romcurator device sync r36s --dest /run/media/user/SDCARD/roms --execute
+./romcurator export sync --device r36s
+./romcurator export sync --device r36s --systems snes,gba --execute
+./romcurator export sync --device r36s --dest /run/media/user/SDCARD/roms --execute
 ```
 
 Inventory, selection, manifests and frontend files are prepared in the necessary
@@ -126,7 +132,7 @@ up. NAS user fields remain the source of the generated metadata.
 
 ## Device setup
 
-Use the existing [profile](PROFILES.md) to remember a destination:
+Use the [device profile](PROFILES.md) to remember a destination:
 
 ```yaml
 rsync:
@@ -168,14 +174,15 @@ Completed downloads and transfers are reusable on rerun. There is no rollback of
 already finished stages if a later stage fails. A successful device transfer writes
 `<exports>/<profile>/last-sync.json`, recording destination, timestamp and exact ROM
 manifest. Failed transfers leave the last successful receipt intact. This receipt
-is currently for inspection; legacy `nas-curate` still consumes legacy build
-manifests, so continue its documented build/rom-rsync workflow for NAS back-curation.
+is currently for inspection; legacy `import review-deletions` still consumes legacy build
+manifests, so use the documented `export build`/`export transfer` workflow for
+legacy NAS back-curation.
 
 ## Advanced tools
 
 ```bash
 ./romcurator --advanced-help
-python3 romcurator.py gen-gamelist --systems snes --execute
+python3 romcurator.py metadata enrich --systems snes --execute
 ```
 
 All existing individual tools remain available with their existing behavior.
@@ -184,17 +191,21 @@ workflow or remaining gap, and displays command help without executing it.
 See the [complete feature map](FEATURE_MAP.md) for which tools have guided execution
 and which are advanced-only; not every specialist command has a guided form yet.
 The new device workflow uses its own temporary manifests and frontend adapter;
-legacy `build`/`rom-rsync` retain their existing media export limitations.
+legacy `export build`/`export transfer` retain their existing media export limitations.
 
 ## Bring scraping back from a device
 
-`device sync --systems amigacd32 --reconcile` previews incoming metadata/media
+`import metadata --device odroidgosuper --systems amigacd32` previews incoming metadata/media
 using verified ROM identity. Select several systems with a comma-separated list,
 or omit `--systems` for all present profile systems. With `--execute`, it fills missing NAS values and
 saves a report. This bootstrap mode does not write to the device, import ROMs,
 establish a sync baseline or infer deletions. See [the reconciliation guide](DEVICE_RECONCILIATION.md)
 for commands, duplicate handling and current limits. The guided device menu
 offers the same import workflow.
+
+Use `--source /media/card/roms` for the incoming ROM root and
+`--report /tmp/import-preview.json` for an optional new preview report. Hash-cache
+and verbose flags belong to this incoming action; `export sync` is outgoing only.
 
 
 ## Review missing card games

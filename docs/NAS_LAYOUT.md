@@ -18,7 +18,7 @@ these aliases do not rename NAS folders.
 
 Examples: NAS `3ds/` exports to EmuDeck `n3ds/`, NAS `megadrive/` to `genesis/`.
 A valid system mapping does not imply every device supports that system. The
-`profiles` command validates profile configuration independently.
+`device list` command validates profile configuration independently.
 
 ## Batocera and UnofficialOS
 
@@ -42,7 +42,7 @@ it never moves or renames the source folders.
 | arcade / mame2003-plus | mame (shared) | arcade (shared) |
 | cps1 / cps2 / cps3 | fbneo (shared) | cps1 / cps2 / cps3 |
 
-Shared destinations produce one filtered gamelist in `device sync`. Conflicting
+Shared destinations produce one filtered gamelist in `export sync`. Conflicting
 ROM/media paths stop the transfer. Folder routing does not convert arcade sets
 or select a compatible emulator/core: keep the existing compatibility and profile
 filters. BIOS files are support data and are not exported as a game system;
@@ -53,7 +53,7 @@ The layouts record their source revisions: [Batocera system definitions](https:/
 and [UnofficialOS RK3326 games paths](https://github.com/RetroGFX/UnofficialOS/blob/226357964978ec6092c0759b8bac67d5ff24442b/documentation/PER_DEVICE_DOCUMENTATION/RK3326/SUPPORTED_EMULATORS_AND_CORES.md).
 UnofficialOS mappings cover that documented hardware family; other releases may
 differ. A system without a verified route is retained on the NAS and skipped by
-export. Explicitly requesting it with `device sync --systems` produces an error.
+export. Explicitly requesting it with `export sync --systems` produces an error.
 
 ## Directory organization
 
@@ -144,7 +144,7 @@ For Steam Deck, retain this NAS structure and translate during export to
 Nested ROM directories are mirrored inside each media category. ES-DE media
 lookup uses the ROM filename, while its gamelists still carry text metadata.
 The media destination is configured in ES-DE; do not assume its default location
-matches an EmuDeck installation. [Device sync](WORKFLOWS.md#device-setup) performs
+matches an EmuDeck installation. [Export sync](WORKFLOWS.md#device-setup) performs
 this translation and deploys text XML to the configured ES-DE gamelist root.
 See the [ES-DE guide](https://gitlab.com/es-de/emulationstation-de/-/raw/master/USERGUIDE.md#manually-copying-game-media-files).
 

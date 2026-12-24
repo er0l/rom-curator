@@ -4,9 +4,12 @@
 
 Build a selection once, inspect it, then transfer the selected files to a device.
 
-For everyday use, [device sync](WORKFLOWS.md#update-a-device) handles this sequence
+For everyday use, [export sync](WORKFLOWS.md#update-a-device) handles this sequence
 and generates filtered frontend output automatically. This page documents the
-individual legacy manifest tools.
+individual legacy manifest tools, now exposed as `export build`, `export refresh`
+and `export transfer`. They read the saved ROM-file index; run `inventory update`
+after library changes before planning/building. The full `export sync` workflow
+refreshes inventory itself.
 
 - [Preview the selection](#preview-the-selection)
 - [Write a manifest](#write-a-manifest)
@@ -17,13 +20,13 @@ individual legacy manifest tools.
 ## Preview the selection
 
 ```bash
-python3 romcurator.py explain r36s
-python3 romcurator.py explain r36s --systems snes,gba
-python3 romcurator.py build r36s
+python3 romcurator.py export plan --device r36s
+python3 romcurator.py export plan --device r36s --systems snes,gba
+python3 romcurator.py export build --device r36s
 ```
 
-`explain` shows per-system selection counts, filter reasons, missing profile
-systems, and space estimates including a media preview. `build` defaults to a
+`export plan` shows per-system selection counts, filter reasons, missing profile
+systems, and space estimates including a media preview. `export build` defaults to a
 dry run. Selection uses [profile rules](PROFILES.md), filename tags and any
 imported [ROMM](ROMM_SYNC.md), [arcade](ARCADE.md) or [compatibility](COMPATIBILITY.md)
 metadata. Games without optional metadata follow the profile's fallback rules.
@@ -31,8 +34,8 @@ metadata. Games without optional metadata follow the profile's fallback rules.
 ## Write a manifest
 
 ```bash
-python3 romcurator.py build r36s --execute
-python3 romcurator.py build r36s --with-metadata --execute
+python3 romcurator.py export build --device r36s --execute
+python3 romcurator.py export build --device r36s --with-metadata --execute
 ```
 
 The export directory contains file lists, not a second ROM library:
@@ -46,37 +49,38 @@ The export directory contains file lists, not a second ROM library:
 
 `manifest.json` records the profile and each system's NAS and device folders.
 Each `.files` list contains paths relative to that system's NAS folder.
-`rom-rsync` reads these lists and sources files directly from the NAS.
+`export transfer` reads these lists and sources files directly from the NAS.
 Generating a manifest never copies or hardlinks ROM data.
 
 `--with-metadata` adds matching local media and existing gamelists. The current
 export supports flat media folders. For nested media, filtered per-device
-gamelists and ES-DE filename-based media deployment, use [device sync](WORKFLOWS.md). An
+gamelists and ES-DE filename-based media deployment, use [export sync](WORKFLOWS.md). An
 included gamelist is the existing NAS XML, so it can contain games outside the
 selection. See [media integration](MEDIA.md) before relying on frontend exports.
 
 ## Refresh after changing a profile
 
 ```bash
-python3 romcurator.py build r36s --execute
-python3 romcurator.py sync r36s --with-metadata --execute
-python3 romcurator.py sync r36s --prune --yes --execute
+python3 romcurator.py export build --device r36s --execute
+python3 romcurator.py export refresh --device r36s --with-metadata --execute
+python3 romcurator.py export refresh --device r36s --prune --yes --execute
 ```
 
-Re-running `build` replaces the generated manifests. `build --rebuild --execute`
-first clears the existing manifest files. `sync --prune` removes stale system
-manifest files and requires `--yes`; it does not remove NAS ROMs. These operations
-update the export plan. Device transfers are a separate [rom-rsync step](DEVICE_SYNC.md).
+Re-running `export build` replaces the generated manifests. Add `--rebuild` to
+clear existing manifest files first. The `export refresh` example with
+`--prune --yes --execute` removes stale system manifest files; it does not remove
+NAS ROMs. These operations update the export plan. Device transfers are a
+separate [export transfer step](DEVICE_SYNC.md).
 
 ## Override filters for a run
 
 ```bash
-python3 romcurator.py explain r36s --from 1990 --to 1999
-python3 romcurator.py build r36s --systems snes,gba --execute
-python3 romcurator.py explain r36s --mame-versions mame2003-plus
+python3 romcurator.py export plan --device r36s --from 1990 --to 1999
+python3 romcurator.py export build --device r36s --systems snes,gba --execute
+python3 romcurator.py export plan --device r36s --mame-versions mame2003-plus
 ```
 
-Year and MAME overrides also work with `build` and `sync`. MAME version filtering
+Year and MAME overrides also work with `export build` and `export refresh`. MAME version filtering
 needs the corresponding [versioned DAT imports](ARCADE.md).
 
 ## Multi-Disc Game Support

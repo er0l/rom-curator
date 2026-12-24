@@ -30,10 +30,14 @@ Download compatibility spreadsheets (e.g. from
 and import them:
 
 ```bash
-python3 romcurator.py compat-import Dreamcast.xlsx Saturn.xlsx N64.xlsx
-python3 romcurator.py compat-import *.xlsx --chip rk3326
-python3 romcurator.py compat-import SomeFile.xlsx --chip rk3326 --system psp
+python3 romcurator.py metadata import-compat Dreamcast.xlsx Saturn.xlsx N64.xlsx
+python3 romcurator.py metadata import-compat *.xlsx --chip rk3326
+python3 romcurator.py metadata import-compat SomeFile.xlsx --chip rk3326 --system psp
 ```
+
+This writes compatibility YAML immediately, without `--execute`. `--system`
+overrides auto-detection only when importing one spreadsheet; it is not a
+comma-separated system filter. `--chip` defaults to `rk3326`.
 
 Imported YAML files are saved under `mappings/compat/<chip>/`:
 
@@ -76,5 +80,5 @@ With `compat_unlisted_exclude`, only games with a confirmed compatibility entry
 pass for those systems — useful when the compat list is comprehensive enough
 that an absent entry likely means untested/broken.
 
-The `explain` output includes a **Compat** column showing how many ROMs were
+The `export plan` output includes a **Compat** column showing how many ROMs were
 filtered per system.

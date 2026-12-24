@@ -17,10 +17,10 @@ downloads and XML in one workflow. The individual commands below remain availabl
 
 | Task | Command | Detailed guide |
 | --- | --- | --- |
-| Check missing, unlinked or invalid media | `media-report` | [ROMM media audit](ROMM_MEDIA.md) |
-| Preview or download missing media | `scrape-media` | [ROMM provider and lookup](ROMM_MEDIA.md) |
-| Fetch covers and screenshots through ROMM | `fetch-media` | [Covers and screenshots](#covers-and-screenshots) |
-| Generate/enrich XML, with local-first media and ROMM fallback | `gen-gamelist` | [Gamelist generation](#gamelistxml-generation) |
+| Check missing, unlinked or invalid media | `metadata audit` | [ROMM media audit](ROMM_MEDIA.md) |
+| Preview or download missing media | `scrape fetch` | [ROMM provider and lookup](ROMM_MEDIA.md) |
+| Fetch covers and screenshots through ROMM | `scrape fetch-romm` | [Covers and screenshots](#covers-and-screenshots) |
+| Generate/enrich XML, with local-first media and ROMM fallback | `metadata enrich` | [Gamelist generation](#gamelistxml-generation) |
 | Rename, normalize or recycle media | Maintenance commands | [Media maintenance](MEDIA_MAINTENANCE.md) |
 
 ## Audit and fill missing media
@@ -31,25 +31,25 @@ through ROMM; it does not trigger an upstream ROMM rescan.
 
 ```bash
 python3 romcurator.py inventory update --systems snes
-python3 romcurator.py romm-sync
-python3 romcurator.py media-report --systems snes --details
-python3 romcurator.py scrape-media --systems snes --lookup
-python3 romcurator.py scrape-media --systems snes --execute
+python3 romcurator.py metadata refresh
+python3 romcurator.py metadata audit --systems snes --details
+python3 romcurator.py scrape fetch --systems snes --lookup
+python3 romcurator.py scrape fetch --systems snes --execute
 ```
 
 To test a single inventoried ROM:
 
 ```bash
-python3 romcurator.py scrape-media --rom 'snes/Super Mario World (USA).zip' --lookup
-python3 romcurator.py scrape-media --rom 'snes/Super Mario World (USA).zip' --execute
+python3 romcurator.py scrape fetch --rom 'snes/Super Mario World (USA).zip' --lookup
+python3 romcurator.py scrape fetch --rom 'snes/Super Mario World (USA).zip' --execute
 ```
 
 `unlinked` means usable media exists locally but the game's XML reference is
-missing or needs updating. Run `gen-gamelist` to link it. `missing` means no usable
+missing or needs updating. Run `metadata enrich` to link it. `missing` means no usable
 local asset was found. Invalid and ambiguous assets need review; see the
 [full status definitions](ROMM_MEDIA.md).
 
-`scrape-media` defaults to image, video and manual. Preview is the default;
+`scrape fetch` defaults to image, video and manual. Preview is the default;
 `--lookup` checks current ROMM availability without local writes, and `--execute`
 downloads resources and updates gamelists. Use `--types` to choose resource types.
 See [ROMM credentials, server configuration and limits](ROMM_MEDIA.md).
@@ -62,11 +62,11 @@ Generate or update `gamelist.xml` for EmulationStation-compatible frontends
 (Batocera, ES-DE, EmuDeck):
 
 ```bash
-python3 romcurator.py gen-gamelist                              # dry-run all systems
-python3 romcurator.py gen-gamelist --systems snes,megadrive,n64 # dry-run specific systems
-python3 romcurator.py gen-gamelist --execute                    # write all systems
-python3 romcurator.py gen-gamelist --systems snes,n64 --execute # write specific systems
-python3 romcurator.py gen-gamelist --systems snes --offline --execute # local files/cache only
+python3 romcurator.py metadata enrich  # dry-run all systems
+python3 romcurator.py metadata enrich --systems snes,megadrive,n64 # dry-run specific systems
+python3 romcurator.py metadata enrich --execute  # write all systems
+python3 romcurator.py metadata enrich --systems snes,n64 --execute # write specific systems
+python3 romcurator.py metadata enrich --systems snes --offline --execute # local files/cache only
 ```
 
 The command prints its mode immediately, reports database/XML stages, and shows
@@ -97,7 +97,7 @@ For each system, the tool:
 Execution uses ROMM automatically when configured. `--offline` disables all provider
 requests; without credentials it also completes using local files/cache only. Preview
 always stays offline and uses a disposable inventory. No separate `inventory` or
-`romm-sync` command is required. Shared arcade XML is merged and written once.
+`metadata refresh` command is required. Shared arcade XML is merged and written once.
 Existing entries whose ROM is missing are retained but not scraped. In-root absolute
 game/media paths are recognized; user-authored names and metadata are preserved.
 Close the frontend before execution so a later frontend save cannot replace these changes.
@@ -174,7 +174,7 @@ Existing XML text takes priority. For missing fields, source priority is:
 | `<players>` | ROMM player_count → cached scraper players |
 
 Cached data is used first. With `--execute` and ROMM credentials, missing fields can
-be fetched on demand even without a previous `romm-sync`. ROMM must already have the
+be fetched on demand even without a previous `metadata refresh`. ROMM must already have the
 upstream resources; rom-curator does not initiate a server-side scan.
 
 ROMM release dates accept Unix seconds or milliseconds, numeric timestamp strings,
@@ -194,17 +194,17 @@ The default is an offline preview. Add `--execute` to fetch fresh ROMM metadata
 and repair only invalid dates that were absent in that backup. Other fields and
 existing dates are preserved. Dates without a valid ROMM source are cleared;
 the current XML is backed up before writing. A failed request prevents the XML
-write. Run `romm-sync` afterwards to refresh older cached years as well.
+write. Run `metadata refresh` afterwards to refresh older cached years as well.
 
 ## Covers and screenshots
 
-`fetch-media` uses the same authenticated ROMM pipeline as `scrape-media`, with
+`scrape fetch-romm` uses the same authenticated ROMM pipeline as `scrape fetch`, with
 covers and screenshots as the default types:
 
 ```bash
-python3 romcurator.py fetch-media --systems snes
-python3 romcurator.py fetch-media --systems snes --execute
-python3 romcurator.py fetch-media --rom 'snes/Super Mario World (USA).zip' --types image,video,manual --execute
+python3 romcurator.py scrape fetch-romm --systems snes
+python3 romcurator.py scrape fetch-romm --systems snes --execute
+python3 romcurator.py scrape fetch-romm --rom 'snes/Super Mario World (USA).zip' --types image,video,manual --execute
 ```
 
 It considers live inventoried ROMs, reuses valid local media and never overwrites

@@ -62,10 +62,15 @@ Global arguments go **before** the subcommand:
 
 ```bash
 python3 romcurator.py --roms ./roms-test --database /tmp/curator-test.sqlite metadata status
-python3 romcurator.py --config config.yaml --exports /tmp/curator-exports explain r36s
+python3 romcurator.py --config config.yaml --exports /tmp/curator-exports export plan --device r36s
 ```
 
-Available overrides: `--roms`, `--database`, `--exports`, `--reports`,
+Select a different configuration file with `--config PATH`; private
+`config.local.yaml` is still loaded beside the selected file. Grouped device
+selection is an action option, for example `export plan --device r36s`, and
+belongs after the action rather than among these global overrides.
+
+Available path overrides: `--roms`, `--database`, `--exports`, `--reports`,
 `--recycle-bin`, `--mappings`, and `--profiles`.
 
 ## Credentials

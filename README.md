@@ -49,15 +49,24 @@ Open the guided menu:
 ```
 
 Build and maintain the master catalog using the [Inventory guide](docs/INVENTORY.md).
-It covers all inventory commands, first setup, updates, reports, hashes and
-interpretation of folder-mapping checks.
-MAME classification is available as `metadata import-arcade`.
+Start by checking folder mappings, recording the library and inspecting saved totals:
+
+```bash
+./romcurator inventory check
+./romcurator inventory scan
+./romcurator inventory status
+```
+
+Later, use `inventory update`, optionally scoped with `--systems gba,snes`.
+Inventory scan/update write SQLite immediately; they do not change ROMs or XML.
+The guide covers reports, hashes and interpretation of folder-mapping checks.
 
 To consolidate device metadata and export a selection, start with previews:
 
 ```bash
 ./romcurator import metadata --device odroidgosuper --systems gba --source /media/card/roms
 ./romcurator metadata enrich --systems gba
+./romcurator export plan --device odroidgosuper --systems gba
 ./romcurator export sync --device odroidgosuper --systems gba --dest /media/card/roms
 ```
 
@@ -66,26 +75,44 @@ plans missing-payload additions and zero-filled master recovery. Imports for oth
 systems and general overwrite decisions remain future work. See the
 [consolidation workflow and current limits](docs/CLI.md).
 
-Or use the existing task workflows directly. They handle the required command order:
+These actions preview by default; add `--execute` after reviewing each preview.
+`import metadata` needs existing gamelists on both sides; use
+`metadata enrich --systems gba --offline --execute` first if the master XML is
+missing. `export sync` refreshes inventory, selects games, prepares frontend
+files and transfers in order. It does not need a separate manifest build.
+
+Global path options go before the group; action options go after the action:
+
+```bash
+./romcurator --database /tmp/curator.sqlite inventory update --systems gba
+./romcurator export sync --device odroidgosuper --help
+```
+
+Grouped profile actions use `--device PROFILE`. Most system filters use
+`--systems snes,gba`; `roms zip`, `roms dedup` and `metadata arcade-report` use
+singular `--system`. See the [command reference](docs/COMMANDS.md) for exceptions.
+
+The guided menu and existing task workflows are also available:
 
 ```bash
 ./romcurator status
 ./romcurator library refresh snes
 ./romcurator media complete snes
-./romcurator device sync r36s --dest /run/media/user/SDCARD/roms
+./romcurator export sync --device r36s --dest /run/media/user/SDCARD/roms
 ```
 
-The three task workflows preview by default; add `--execute` after reviewing the
-output. The menu asks for confirmation. Preview scans use a disposable inventory
-copy and do not change the saved library or device. `python3 romcurator.py` is an
+The three task workflows preview by default. `library refresh` and `media complete`
+take positional system lists; the equivalent outgoing grouped route is
+`export sync --device PROFILE`. The menu asks for confirmation. Preview scans use
+a disposable inventory copy and do not change the saved library or device. `python3 romcurator.py` is an
 equivalent entry point. See [getting started](docs/GETTING_STARTED.md) for setup.
 
 ## How the pieces fit
 
 1. **Inventory** records the NAS library in a SQLite index.
 2. **Optional imports** add ROMM metadata, arcade classification and compatibility data.
-3. **Media complete** reuses local assets, fetches missing ROMM media and updates XML.
-4. **Device sync** refreshes inventory, applies the profile, generates filtered
+3. **Metadata enrich** reuses local assets, fetches missing ROMM media and updates XML.
+4. **Export sync** refreshes inventory, applies the profile, generates filtered
    frontend files and transfers ROMs and media without deleting destination files.
 
 ROMM is the primary media interface; upstream scraping happens on the ROMM server.
@@ -103,7 +130,7 @@ commands preview changes by default and require `--execute` to apply them.
 Imports, reports and profile edits have their own write behavior, documented in
 the [command reference](docs/COMMANDS.md).
 
-Archive removals use the configured recycle bin. Device-side `rom-rsync --delete`
+Archive removals use the configured recycle bin. Device-side `export transfer --delete`
 is a separate opt-in deletion and does not use that bin. Keep private overrides
 in `config.local.yaml` and credentials in `.env`; never commit secrets.
 

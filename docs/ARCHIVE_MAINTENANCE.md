@@ -4,34 +4,34 @@
 
 Compress ROMs, inspect archives, deduplicate titles and prepare multi-disc playlists. Run mutations against a small disposable sample first.
 
-- [zip-roms](#zip-roms)
-- [dedup-roms](#dedup-roms)
-- [zip-check](#zip-check)
+- [roms zip](#roms-zip)
+- [roms dedup](#roms-dedup)
+- [roms check-zips](#roms-check-zips)
 - [Recycle bin](#recycle-bin)
-- [gen-m3u](#gen-m3u)
+- [roms playlists](#roms-playlists)
 - [Compare folders](#compare-folders)
 - [Move a collection](#move-a-collection-out-of-another-system)
 
-## zip-roms
+## roms zip
 
 Compress uncompressed single-file ROMs (.nes, .sfc, .gba, etc.) into individual .zip archives in place. The original is moved to the recycle bin after the zip is verified.
 
 ```bash
-python3 romcurator.py zip-roms               # dry-run all systems
-python3 romcurator.py zip-roms --system gba  # dry-run one system
-python3 romcurator.py zip-roms --execute     # actually zip
+python3 romcurator.py roms zip  # dry-run all systems
+python3 romcurator.py roms zip --system gba  # dry-run one system
+python3 romcurator.py roms zip --execute  # actually zip
 ```
 
 CD-ROM formats (.bin/.cue, .iso, .img) are intentionally skipped — they involve companion files and need manual handling. After execution, refresh the catalog as described in [Inventory](INVENTORY.md#first-catalog-and-later-updates).
 
-## dedup-roms
+## roms dedup
 
 Identify duplicate ROMs (same title, multiple regions or variants) using inventory database metadata, and move the lower-priority copies to the recycle bin.
 
 ```bash
-python3 romcurator.py dedup-roms                             # dry-run all systems
-python3 romcurator.py dedup-roms --system snes               # dry-run one system
-python3 romcurator.py dedup-roms --preferred-regions USA Europe Japan --execute
+python3 romcurator.py roms dedup  # dry-run all systems
+python3 romcurator.py roms dedup --system snes  # dry-run one system
+python3 romcurator.py roms dedup --preferred-regions USA Europe Japan --execute
 ```
 
 Priority ordering (highest wins):
@@ -57,8 +57,8 @@ No-Intro encodes these as separate titles, so the standard title-based dedup
 misses them.  ROMM links them via a shared `igdb_id`.
 
 ```bash
-python3 romcurator.py dedup-roms --system snes --romm-dupes           # report only
-python3 romcurator.py dedup-roms --system snes --romm-dupes --execute # also move losers
+python3 romcurator.py roms dedup --system snes --romm-dupes  # report only
+python3 romcurator.py roms dedup --system snes --romm-dupes --execute # also move losers
 ```
 
 Example — both files are the same game:
@@ -72,18 +72,18 @@ contain any hack / beta / prototype ROM are automatically skipped — ROMM
 sometimes maps ROM hacks under the same IGDB id as the original, which would
 incorrectly flag them as duplicates.
 
-Requires `romm-sync` to have been run so the `igdb_id` field is populated.
+Requires `metadata refresh` to have been run so the `igdb_id` field is populated.
 
-## zip-check
+## roms check-zips
 
 Verify that ZIP archives contain files matching the expected system extensions.
 Useful after bulk-importing ROMs to catch misplaced files (e.g. `.gbc` ROMs
 zipped into the `gb/` folder).
 
 ```bash
-python3 romcurator.py zip-check                        # check all systems with extension rules
-python3 romcurator.py zip-check --systems gb,gbc,gba   # check specific systems
-python3 romcurator.py zip-check --verbose              # also show OK systems
+python3 romcurator.py roms check-zips  # check all systems with extension rules
+python3 romcurator.py roms check-zips --systems gb,gbc,gba  # check specific systems
+python3 romcurator.py roms check-zips --verbose  # also show OK systems
 ```
 
 For each ZIP file in a system folder, the tool opens the archive and checks
@@ -120,16 +120,16 @@ original relative path:
 
 The recycle bin path is configured under `paths.recycle_bin` in `config.yaml` (default: `/mnt/storage/recycle_bin`).
 
-## gen-m3u
+## roms playlists
 
 Generate `.m3u` playlist files for multi-disc games. The tool reads the
 inventory database for ROMs that have a disc tag (`Disc 1`, `Side A`, `Tape 2`,
 …) and writes one `.m3u` per game into the system's root folder.
 
 ```bash
-python3 romcurator.py gen-m3u                          # dry-run all systems
-python3 romcurator.py gen-m3u --systems psx,ps2        # dry-run specific systems
-python3 romcurator.py gen-m3u --execute                # write .m3u files
+python3 romcurator.py roms playlists  # dry-run all systems
+python3 romcurator.py roms playlists --systems psx,ps2  # dry-run specific systems
+python3 romcurator.py roms playlists --execute  # write .m3u files
 ```
 
 Each `.m3u` lists disc filenames in disc-number order. Existing files are
@@ -181,7 +181,7 @@ Filter by extension (default: all common ROM extensions):
 ./romcurator roms compare --source /mnt/storage/roms/cps1 --target /mnt/storage/roms/arcade --ext zip,7z
 ```
 
-Typical use: before consolidating separate sub-system folders (`cps1/`, `cps2/`, `neogeo/`) into a single `arcade/` folder, run `folder-check` on each to confirm all files are already present and flag any version mismatches.
+Typical use: before consolidating separate sub-system folders (`cps1/`, `cps2/`, `neogeo/`) into a single `arcade/` folder, run `roms compare` on each to find missing filenames or size differences. Verify payloads separately before deciding to remove a collection.
 
 
 The original `folder-check SOURCE TARGET` command remains supported.
@@ -238,5 +238,5 @@ Finally update only the affected catalog observations:
 
 ```bash
 ./romcurator inventory update --systems arcade,mame2003-plus
-./romcurator inventory report --systems arcade,mame2003-plus
+./romcurator inventory status --systems arcade,mame2003-plus
 ```

@@ -7,15 +7,23 @@ mounted card**. It fills missing NAS metadata and media and links local NAS asse
 before copying new ones. It preserves the card, existing NAS values and ROMs.
 Full bidirectional synchronization remains separate work.
 
+Use `import metadata --device PROFILE`, with `--source` for the incoming ROM
+root and `--report` for a new JSON review. The original
+`device sync PROFILE --reconcile --dest PATH --reconcile-report NEW_PATH` remains
+a compatibility route. Outgoing `export sync` has no reconciliation options.
+
 ## Preview a system
 
 Run on the machine where the card is mounted and the NAS ROM root is accessible.
 The selected canonical systems must be included in the device profile and mapped
-to the correct device layout. Both sides need an existing `gamelist.xml`.
+to the correct device layout. Both sides need an existing `gamelist.xml`. If the
+master has none, first use `metadata enrich --systems SYSTEMS --offline --execute`
+to create entries from local ROMs, then preview incoming import before fetching
+remaining ROMM gaps.
 
 ```bash
-./romcurator device sync odroidgosuper --systems amigacd32 \
-  --dest /run/media/erol/STORAGE/games-internal/roms --reconcile
+./romcurator import metadata --device odroidgosuper --systems amigacd32 \
+  --source /run/media/erol/STORAGE/games-internal/roms
 ```
 
 Select several systems with `--systems amigacd32,snes,gba`. Omit `--systems` to
@@ -69,9 +77,9 @@ add unlisted NAS ROMs or import unmatched ROMs from the device.
 To retain a detailed JSON review, choose a new report path outside both ROM roots:
 
 ```bash
-./romcurator device sync odroidgosuper --systems amigacd32 \
-  --dest /run/media/erol/STORAGE/games-internal/roms --reconcile \
-  --reconcile-report /tmp/amigacd32-review.json
+./romcurator import metadata --device odroidgosuper --systems amigacd32 \
+  --source /run/media/erol/STORAGE/games-internal/roms \
+  --report /tmp/amigacd32-review.json
 ```
 
 Preview writes the local payload hash cache and, if requested, a review report.
@@ -85,8 +93,8 @@ sensitive.
 Add `--verbose` to a reconciliation preview or execution:
 
 ```bash
-./romcurator device sync odroidgosuper --systems amigacd32 \
-  --dest /run/media/erol/STORAGE/games-internal/roms --reconcile --verbose
+./romcurator import metadata --device odroidgosuper --systems amigacd32 \
+  --source /run/media/erol/STORAGE/games-internal/roms --verbose
 ```
 
 Each game prints a `CHECK` line, its match or skip reason, and field/media actions.
@@ -99,7 +107,7 @@ Copies initially say the XML update is pending. `FILLED` and `LINKED` confirm
 actions only after the NAS gamelist is saved successfully; the final `GAMELIST`
 line says whether it changed. Failed imports do not print those confirmations.
 The usual summary and report remain available. Without `--verbose`, output stays
-concise. This flag requires `--reconcile`.
+concise. This flag is specific to incoming metadata import.
 
 Rerunning after a successful import shows the current state: previously imported
 items are retained rather than copied again. Use the original execution report
@@ -172,12 +180,12 @@ report includes a `hash_cache` summary. Metadata/media checks still run normally
 To force full payload reads and refresh the cache:
 
 ```bash
-./romcurator device sync odroidgosuper --systems amigacd32 \
-  --dest /run/media/erol/STORAGE/games-internal/roms --reconcile --rehash
+./romcurator import metadata --device odroidgosuper --systems amigacd32 \
+  --source /run/media/erol/STORAGE/games-internal/roms --rehash
 ```
 
 For a run that does not access the cache, use `--no-hash-cache` instead. Both
-options require `--reconcile` and cannot be combined. File stats are a performance
+options are specific to incoming metadata import and cannot be combined. File stats are a performance
 heuristic, not proof that content has not changed. Use `--rehash` when diagnosing
 corruption or whenever you need a fresh content comparison. Cache failures produce
 a warning and fall back to direct hashing.
@@ -192,8 +200,8 @@ import.
 ## Apply missing NAS values
 
 ```bash
-./romcurator device sync odroidgosuper --systems amigacd32 \
-  --dest /run/media/erol/STORAGE/games-internal/roms --reconcile --execute
+./romcurator import metadata --device odroidgosuper --systems amigacd32 \
+  --source /run/media/erol/STORAGE/games-internal/roms --execute
 ```
 
 The workflow recomputes the comparison, then imports only missing approved kinds
@@ -253,8 +261,8 @@ records a `ROM` error with both file paths. Other games continue to be checked.
 The archive is left untouched; repair or replace it separately, then rerun the
 preview. A completed run can therefore still contain errors requiring review.
 
-Duplicate NAS XML paths can be consolidated with [cleanup-gamelist](MEDIA_MAINTENANCE.md#cleanup-gamelist), with explicit review of conflicts; importing
-unrelated unambiguous games does not remove them. The regular `gen-gamelist` command will continue to refuse duplicate
+Duplicate NAS XML paths can be consolidated with [metadata cleanup-gamelist](MEDIA_MAINTENANCE.md#metadata-cleanup-gamelist), with explicit review of conflicts; importing
+unrelated unambiguous games does not remove them. The regular `metadata enrich` command will continue to refuse duplicate
 paths until they are resolved.
 
 ## Guided menu and next deliveries

@@ -38,8 +38,8 @@ The legacy tool implementations and command names remain available.
 ## Validate changes
 
 ```bash
-python3 romcurator.py mappings
-python3 romcurator.py profiles
+python3 romcurator.py inventory mappings
+python3 romcurator.py device list
 python3 -m unittest discover -s tests
 ```
 
@@ -47,7 +47,7 @@ For scanner and exporter work, use a small disposable ROM tree and isolated outp
 
 ```bash
 python3 romcurator.py --roms ./roms-test --database /tmp/curator-test.sqlite inventory scan
-python3 romcurator.py --roms ./roms-test --database /tmp/curator-test.sqlite --exports /tmp/curator-exports explain r36s
+python3 romcurator.py --roms ./roms-test --database /tmp/curator-test.sqlite --exports /tmp/curator-exports export plan --device r36s
 ```
 
 Check dry runs and affected command output. Archive mutation checks must use

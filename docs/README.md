@@ -5,7 +5,9 @@
 Start with [getting started](GETTING_STARTED.md) for installation and a first
 run, then use [functional commands](CLI.md) for grouped CLI help and the
 consolidation workflow, or [everyday workflows](WORKFLOWS.md) for the guided menu.
-The guides below also cover individual compatibility tools.
+The task guides use the grouped routes; [the feature map](FEATURE_MAP.md) lists
+original compatibility names. Global path options precede the group, and action
+options follow the action.
 
 ## Library and device workflows
 
@@ -18,6 +20,8 @@ The guides below also cover individual compatibility tools.
 | Choose games and systems for a device | [Device profiles](PROFILES.md) |
 | Preview a selection and build file lists | [Export manifests](EXPORTS.md) |
 | Consolidate GBA ROMs from a card into the master | [Incoming ROM import](IMPORT.md) |
+| Import missing metadata/media for matching device ROMs | [Incoming metadata import](DEVICE_RECONCILIATION.md) |
+| Review missing GBA games and per-card restore/keep-off decisions | [Card review](DEVICE_REVIEW.md) |
 | Transfer ROMs or apply device curation back to the NAS | [Device transfer and curation](DEVICE_SYNC.md) |
 | Import descriptions, ratings and identification from ROMM | [ROMM metadata sync](ROMM_SYNC.md) |
 | Review the collection for cleanup candidates | [Curation reports](CURATION.md) |
@@ -42,8 +46,3 @@ The guides below also cover individual compatibility tools.
 
 Examples assume the repository root and an active virtual environment. Paths and
 device destinations are examples; configure yours before executing a workflow.
-
-- [Review missing GBA games](DEVICE_REVIEW.md): individual restore/keep-off choices,
-  UUID-bound decisions and variant review.
-- [Import device metadata/media](DEVICE_RECONCILIATION.md): incoming bootstrap
-  reconciliation, saved reports, duplicate handling and bidirectional-sync limits.

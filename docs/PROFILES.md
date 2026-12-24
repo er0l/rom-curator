@@ -27,13 +27,13 @@ Current profiles:
 Print and validate all profiles:
 
 ```bash
-python3 romcurator.py profiles
+python3 romcurator.py device list
 ```
 
 Inspect one profile and its target folder aliases:
 
 ```bash
-python3 romcurator.py profile r36s
+python3 romcurator.py device show --device r36s
 ```
 
 Profiles drive export planning and manifest generation.
@@ -65,24 +65,28 @@ rsync:
 `name` identifies the profile; `target` reuses a layout from
 [mappings/layouts/](../mappings/layouts/). Omit `max_games_per_system` for no cap.
 Set `include_systems: all` to include every canonical system, then use exclusions
-to narrow it. Preview this example with `python3 romcurator.py explain my-handheld`.
+to narrow it. Preview this example with `python3 romcurator.py export plan --device my-handheld`.
 
 Inspect a shipped profile before copying it for a new device:
 
 ```bash
-python3 romcurator.py profile r36s
-python3 romcurator.py profile-add r36s snes,gba
-python3 romcurator.py profile-remove r36s snes
-python3 romcurator.py explain r36s --systems snes,gba
+python3 romcurator.py device show --device r36s
+python3 romcurator.py device add-systems --device r36s --systems snes,gba
+python3 romcurator.py device remove-systems --device r36s --systems snes
+python3 romcurator.py export plan --device r36s --systems snes,gba
 ```
 
-`profile-add` and `profile-remove` write the profile immediately; they are not
+`device add-systems` and `device remove-systems` write the profile immediately; they are not
 dry-run commands. For a profile that includes all systems, removal adds exclusions.
-Use `profiles` to validate canonical keys after editing.
+Use `device list` to validate canonical keys after editing.
 
 ## Selection rules
 
 Profile `selection:` keys that drive export filtering:
+
+The per-run `--from`, `--to` and `--mame-versions` overrides apply to
+`export plan`, `export build` and `export refresh`. For the full `export sync`
+workflow, save those rules in the profile instead.
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
@@ -92,8 +96,8 @@ Profile `selection:` keys that drive export filtering:
 | `include_translations` | bool | `true` | Include fan translations |
 | `arcade_dedupe` | bool | `true` | Group MAME clones by parent — export one ROM per unique game |
 | `arcade_skip_non_playable` | bool | `true` | Skip mechanical (AWP/fruit machine/pachinko) ROMs. BIOS and device ROMs are always exported regardless — many games depend on them at runtime (e.g. `neogeo.zip` for all Neo Geo games). |
-| `arcade_exclude_controls` | list | `[]` | Skip arcade games needing listed MAME control types (e.g. `[wheel, spinner, trackball, lightgun]`). Has no effect until `arcade-import` is run from a full `mame -listxml` source. |
-| `mame_versions` | list | *(off)* | Restrict arcade ROMs to machines present in these versioned romsets (e.g. `[mame2003, mame2003-plus]`). Requires `arcade-import --version` for each listed version. Non-arcade systems are unaffected. |
+| `arcade_exclude_controls` | list | `[]` | Skip arcade games needing listed MAME control types (e.g. `[wheel, spinner, trackball, lightgun]`). Has no effect until `metadata import-arcade` is run from a full `mame -listxml` source. |
+| `mame_versions` | list | *(off)* | Restrict arcade ROMs to machines present in these versioned romsets (e.g. `[mame2003, mame2003-plus]`). Requires `metadata import-arcade --version` for each listed version. Non-arcade systems are unaffected. |
 | `year_from` | int | *(off)* | Skip games released before this year. Games with no year data always pass. Can be overridden per-run with `--from YEAR`. |
 | `year_to` | int | *(off)* | Skip games released after this year. Games with no year data always pass. Can be overridden per-run with `--to YEAR`. |
 | `min_rating` | number | *(off)* | Skip ROMs with a real IGDB score below this value. Unrated ROMs (`total_rating = 0`) and ROMs with no ROMM record always pass. |
@@ -103,13 +107,14 @@ Profile `selection:` keys that drive export filtering:
 | `compat_include_unlisted` | bool | `true` | Include ROMs with no compatibility entry (unlisted = unpenalised). |
 | `compat_unlisted_exclude` | list | `[]` | Systems where only confirmed-compatible ROMs pass — unlisted ROMs are excluded. Use for systems with high compat list coverage (e.g. `[dreamcast, naomi, atomiswave, saturn]`). |
 
-ROMM-based filters require `romm-sync` to have been run first. If the `romm_roms`
+ROMM-based filters require `metadata refresh` to have been run first. If the `romm_roms`
 table is empty, `min_rating` and `identified_only` have no effect.
 
-Compatibility filters require `compat-import` to have been run first (see [compatibility](COMPATIBILITY.md)).
+Compatibility filters require `metadata import-compat` to have been run first (see [compatibility](COMPATIBILITY.md)).
 
 See [arcade filtering](ARCADE.md) and [hardware compatibility](COMPATIBILITY.md)
-for the imports behind these rules. Preview the result with `explain` before
+for the imports behind these rules. Preview the result with
+`export plan --device PROFILE` before
 [building an export manifest](EXPORTS.md).
 
 The Odroid Go Super profile uses `target: unofficialos`, based on the official

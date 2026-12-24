@@ -12,6 +12,13 @@ The additional [`import roms`](IMPORT.md) CLI workflow audits GBA payloads and
 applies explicitly selected additions or zero-filled master recovery from a saved
 plan. It is not yet exposed through the guided menu.
 
+The full outgoing workflow is `export sync --device PROFILE`; incoming
+metadata/media uses `import metadata --device PROFILE --source PATH`. These
+aliases replace the everyday `device sync PROFILE` / `--reconcile` forms in the
+task guides. `export build`, `refresh` and `transfer` remain the separate legacy
+manifest workflow. `device review PROFILE` keeps its positional profile argument.
+See [the command reference](COMMANDS.md) for option ordering and write behavior.
+
 Coverage describes the ordinary task, not every flag:
 
 - **Workflow**: handled by a task-level workflow; specialist overrides may remain advanced.
@@ -25,36 +32,36 @@ No capabilities have been removed, but guided coverage is not yet complete.
 
 | Area | Tool | Coverage | Everyday route or remaining gap |
 | --- | --- | --- | --- |
-| Library and reports | `inventory` | Workflow | inventory shows help; inventory status/scan/update/verify; systems/check/compare |
-| Library and reports | `report` | Menu | inventory details |
-| Library and reports | `curate-report` | Advanced | roms curate |
-| Library and reports | `romm-sync` | Workflow | metadata refresh |
-| Systems and device settings | `mappings` | Advanced | inventory mappings |
-| Systems and device settings | `scan-systems` | Advanced | inventory systems |
-| Systems and device settings | `compare-systems` | Advanced | inventory compare PROFILE |
-| Systems and device settings | `profiles` | Advanced | device list |
-| Systems and device settings | `profile` | Advanced | device show --device PROFILE |
-| Systems and device settings | `profile-add` | Advanced | device add-systems --device PROFILE --systems SYSTEMS |
-| Systems and device settings | `profile-remove` | Advanced | device remove-systems --device PROFILE --systems SYSTEMS |
-| Game media | `media-report` | Workflow | metadata audit |
-| Game media | `scrape-media` | Workflow | scrape fetch |
-| Game media | `fetch-media` | Workflow | scrape fetch-romm |
-| Game media | `cleanup-gamelist` | Advanced | metadata cleanup-gamelist |
-| Game media | `gen-gamelist` | Workflow | metadata enrich |
-| Game media | `rename-media` | Advanced | metadata rename-media |
-| Game media | `normalize-media` | Advanced | metadata normalize-media |
-| Game media | `clean-media` | Preview only | metadata clean-media |
-| Device selections and transfer | `explain` | Workflow | export plan --device PROFILE |
-| Device selections and transfer | `build` | Workflow | export build --device PROFILE |
-| Device selections and transfer | `sync` | Workflow | export refresh --device PROFILE |
-| Device selections and transfer | `rom-rsync` | Workflow | export transfer --device PROFILE |
-| Device selections and transfer | `nas-curate` | Advanced | import review-deletions --device PROFILE |
-| Archive tools | `zip-roms` | Menu | roms zip |
-| Archive tools | `dedup-roms` | Menu | roms dedup |
-| Archive tools | `zip-check` | Advanced | roms check-zips |
-| Archive tools | `gen-m3u` | Menu | roms playlists |
-| Archive tools | `folder-check` | Advanced | roms compare --source PATH --target PATH |
-| Arcade and compatibility | `arcade-import` | Advanced | metadata import-arcade |
-| Arcade and compatibility | `arcade-analyze` | Advanced | metadata arcade-report |
-| Arcade and compatibility | `dat-check` | Advanced | roms check-dat |
-| Arcade and compatibility | `compat-import` | Advanced | metadata import-compat |
+| Library and reports | `inventory` | Workflow | `inventory` shows help; use `inventory status`, `scan`, `update`, `verify`, `systems`, `check` or `compare` |
+| Library and reports | `report` | Menu | `inventory details` |
+| Library and reports | `curate-report` | Advanced | `roms curate` |
+| Library and reports | `romm-sync` | Workflow | `metadata refresh` |
+| Systems and device settings | `mappings` | Advanced | `inventory mappings` |
+| Systems and device settings | `scan-systems` | Advanced | `inventory systems` |
+| Systems and device settings | `compare-systems` | Advanced | `inventory compare PROFILE` |
+| Systems and device settings | `profiles` | Advanced | `device list` |
+| Systems and device settings | `profile` | Advanced | `device show --device PROFILE` |
+| Systems and device settings | `profile-add` | Advanced | `device add-systems --device PROFILE --systems SYSTEMS` |
+| Systems and device settings | `profile-remove` | Advanced | `device remove-systems --device PROFILE --systems SYSTEMS` |
+| Game media | `media-report` | Workflow | `metadata audit` |
+| Game media | `scrape-media` | Workflow | `scrape fetch` |
+| Game media | `fetch-media` | Workflow | `scrape fetch-romm` |
+| Game media | `cleanup-gamelist` | Advanced | `metadata cleanup-gamelist` |
+| Game media | `gen-gamelist` | Workflow | `metadata enrich` |
+| Game media | `rename-media` | Advanced | `metadata rename-media` |
+| Game media | `normalize-media` | Advanced | `metadata normalize-media` |
+| Game media | `clean-media` | Preview only | `metadata clean-media` |
+| Device selections and transfer | `explain` | Workflow | `export plan --device PROFILE` |
+| Device selections and transfer | `build` | Workflow | `export build --device PROFILE` |
+| Device selections and transfer | `sync` | Workflow | `export refresh --device PROFILE` |
+| Device selections and transfer | `rom-rsync` | Workflow | `export transfer --device PROFILE` |
+| Device selections and transfer | `nas-curate` | Advanced | `import review-deletions --device PROFILE` |
+| Archive tools | `zip-roms` | Menu | `roms zip` |
+| Archive tools | `dedup-roms` | Menu | `roms dedup` |
+| Archive tools | `zip-check` | Advanced | `roms check-zips` |
+| Archive tools | `gen-m3u` | Menu | `roms playlists` |
+| Archive tools | `folder-check` | Advanced | `roms compare --source PATH --target PATH` |
+| Arcade and compatibility | `arcade-import` | Advanced | `metadata import-arcade` |
+| Arcade and compatibility | `arcade-analyze` | Advanced | `metadata arcade-report` |
+| Arcade and compatibility | `dat-check` | Advanced | `roms check-dat` |
+| Arcade and compatibility | `compat-import` | Advanced | `metadata import-compat` |

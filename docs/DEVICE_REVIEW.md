@@ -95,15 +95,15 @@ JSON. A restore records a per-item payload receipt; this is **not a complete syn
 baseline** and does not establish what was copied historically. Applying no
 choices creates no initial device state.
 
-Ordinary **`device sync`** reads this card's keep-off list before selection and
+Ordinary **`export sync --device PROFILE`** reads this card's keep-off list before selection and
 frontend generation. It refuses to proceed when registered review state still
 contains undecided games or preserved variants: the current outbound frontend
 export would otherwise replace the card gamelist. Continue using targeted
 review restores while those issues remain. Full variant-preserving outbound
 sync and complete bidirectional baselines are future work.
 
-These decisions are not consumed by advanced legacy `build`, `sync`, or
-`rom-rsync` commands. Use the task workflow for card-specific decisions. Remote
+These decisions are not consumed by the legacy manifest actions `export build`,
+`export refresh` or `export transfer`. Use the task workflow for card-specific decisions. Remote
 outbound sync cannot identify the mounted card and is refused when saved
 per-card state needs to be honored.
 

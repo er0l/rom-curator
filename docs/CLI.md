@@ -17,7 +17,7 @@ lists its supported parameters. Help does not load the library or start work:
 
 | Group | Actions | Purpose |
 | --- | --- | --- |
-| `inventory` | `status`, `scan`, `update`, `verify`, `systems`, `check`, `compare`, `details`, `mappings` | Saved catalog, file observations, hashes and folder mapping checks |
+| `inventory` | `status` (`report` alias), `scan`, `update`, `verify`, `systems`, `check`, `compare`, `details`, `mappings` | Saved catalog, file observations, hashes and folder mapping checks |
 | `import` | `roms`, `compare`, `metadata`, `review-deletions` | Plan GBA payload consolidation, bring back missing metadata/media, or review legacy device deletions |
 | `export` | `plan`, `sync`, `build`, `refresh`, `transfer` | Select games and distribute them using a device profile |
 | `metadata` | `status`, `audit`, `enrich`, `cleanup-gamelist`, `refresh`, `import-arcade`, `import-compat`, `arcade-report`, `rename-media`, `normalize-media`, `clean-media` | Inspect, consolidate and maintain metadata and media |
@@ -28,6 +28,18 @@ lists its supported parameters. Help does not load the library or start work:
 All inventory actions, parameters and usage are documented in [Inventory](INVENTORY.md).
 `metadata status` reads saved catalog observations; `metadata audit` inspects
 current local media/XML.
+
+Global options precede the group; action options follow the action:
+
+```bash
+./romcurator --roms /mnt/storage/roms --database /tmp/curator.sqlite inventory update --systems gba
+```
+
+Use `--device PROFILE` for grouped profile/export/import actions. The existing
+`inventory compare PROFILE` and `device review PROFILE` actions retain positional
+profiles. Most filters use comma-separated `--systems`; `roms zip`, `roms dedup`
+and `metadata arcade-report` use one `--system`. `library refresh` and
+`media complete` retain positional system lists. See [the command reference](COMMANDS.md).
 
 ## Consolidation workflow
 
@@ -46,6 +58,10 @@ and sizes; it does not verify payload identity or account for layout routing:
 
 Import missing metadata/media for verified matching ROMs using the device's
 profile and target layout. Start with a preview and inspect its JSON report:
+
+Both sides need existing gamelists. If the master has none, generate its entries
+first with `metadata enrich --systems gba --offline --execute`; then preview the
+incoming import before asking ROMM to fill remaining gaps.
 
 ```bash
 ./romcurator import metadata --device odroidgosuper --systems gba \
@@ -119,6 +135,10 @@ Grouped aliases retain the original tool's arguments and execution behavior.
 For example `roms dedup` uses `--system`, whereas `metadata enrich` accepts
 comma-separated `--systems`. Grouped profile selection uses `--device PROFILE`;
 existing `device sync` and `device review` still accept a positional profile.
+Incoming `import metadata` uses `--source` and `--report` in place of legacy
+`device sync --reconcile` options `--dest` and `--reconcile-report`. Do not pass
+`--reconcile`, `--rehash`, `--no-hash-cache` or `--verbose` to `export sync`.
+`export sync` does not accept `--delete`; that opt-in remains on `export transfer`.
 
 Mutating file workflows preview by default and require `--execute`. Inventory
 scan/update/verify write the catalog when explicitly invoked. `metadata refresh`

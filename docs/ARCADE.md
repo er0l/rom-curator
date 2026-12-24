@@ -7,31 +7,45 @@ Import arcade classification for selection, identify a romset version, and apply
 - [Arcade Classification](#arcade-classification)
 - [MAME version romset filtering](#mame-version-romset-filtering)
 - [DAT file storage convention](#dat-file-storage-convention)
-- [dat-check — identify your romset version](#dat-check--identify-your-romset-version)
+- [roms check-dat — identify your romset version](#roms-check-dat--identify-your-romset-version)
 
 ## Arcade Classification
 
 Import MAME machine metadata and classify arcade ROMs by sub-system:
 
 ```bash
-python3 romcurator.py arcade-import              # stream from installed mame binary
-python3 romcurator.py arcade-import --xml /path/to/mame.xml   # use cached XML file
-python3 romcurator.py arcade-import --reset      # wipe mame_machines before importing
+python3 romcurator.py metadata import-arcade  # stream from installed mame binary
+python3 romcurator.py metadata import-arcade --xml /path/to/mame.xml  # use cached XML file
+python3 romcurator.py metadata import-arcade --reset  # wipe mame_machines before importing
 ```
+
+Imports write SQLite immediately, without `--execute`. `--reset` clears the
+full metadata table, or the selected version slice when combined with
+`--version`. Import after inventory so existing ROM rows can be classified.
+
+Report the cached classification for one canonical system:
+
+```bash
+python3 romcurator.py metadata arcade-report
+python3 romcurator.py metadata arcade-report --system mame2003-plus --reports /tmp/curator-reports
+```
+
+The default system is `arcade`. The report prints statistics and saves a
+timestamped file; it does not fetch MAME data or change ROMs.
 
 ## MAME version romset filtering
 
 On lower-end devices (RK3326 and similar) only specific libretro cores work — typically `mame2003_libretro` and `mame2003_plus_libretro`, each of which supports a fixed frozen romset. Import those XMLs under a version label to restrict exports to compatible ROMs only:
 
 ```bash
-python3 romcurator.py arcade-import --xml mame2003.xml      --version mame2003
-python3 romcurator.py arcade-import --xml mame2003-plus.xml --version mame2003-plus
+python3 romcurator.py metadata import-arcade --xml mame2003.xml      --version mame2003
+python3 romcurator.py metadata import-arcade --xml mame2003-plus.xml --version mame2003-plus
 ```
 
 Then filter at export time:
 
 ```bash
-python3 romcurator.py build r36s --mame-versions mame2003,mame2003-plus --execute
+python3 romcurator.py export build --device r36s --mame-versions mame2003,mame2003-plus --execute
 ```
 
 Or bake the filter into the profile permanently:
@@ -41,7 +55,7 @@ selection:
   mame_versions: [mame2003, mame2003-plus]
 ```
 
-`--version` imports only store machine names (lightweight). Full metadata (for `arcade-analyze` stats and control-type filtering) still requires a separate unversioned `arcade-import` from a full MAME XML.
+`--version` imports only store machine names (lightweight). Full metadata (for `metadata arcade-report` stats and control-type filtering) still requires a separate unversioned `metadata import-arcade` from a full MAME XML.
 
 The `r36s`, `r39max`, and `odroidgosuper` profiles include `mame_versions` by default.
 
@@ -68,7 +82,7 @@ After import, arcade ROMs in the inventory are classified into sub-system bucket
 
 Arcade ROMs that don't match a requested sub-system fall back to the `arcade` folder (if `arcade` is in the profile).
 
-Classification is stored in the `arcade_system` column of the `roms` table and the `mame_machines` table. Re-run `arcade-import` to refresh after a MAME update.
+Classification is stored in the `arcade_system` column of the `roms` table and the `mame_machines` table. Re-run `metadata import-arcade` to refresh after a MAME update.
 
 ## DAT file storage convention
 
@@ -85,20 +99,20 @@ mame-xml/
 └── mame2016-home.xml   ← MAME 0.174 (home systems)
 ```
 
-DAT files can be plain `.xml`/`.dat` or `.zip` archives containing one — both are accepted by `arcade-import` and `dat-check`.
+DAT files can be plain `.xml`/`.dat` or `.zip` archives containing one — both are accepted by `metadata import-arcade` and `roms check-dat`.
 
-## dat-check — identify your romset version
+## roms check-dat — identify your romset version
 
 Compare a ROM folder against one or more MAME XML DAT files to identify which version the romset is from. **Read-only — no database changes.**
 
 ```bash
-python3 romcurator.py dat-check /mnt/storage/roms/arcade mame-xml/mame2016.xml
+python3 romcurator.py roms check-dat /mnt/storage/roms/arcade mame-xml/mame2016.xml
 ```
 
 Check against multiple DATs at once for a side-by-side coverage comparison:
 
 ```bash
-python3 romcurator.py dat-check /mnt/storage/roms/arcade \
+python3 romcurator.py roms check-dat /mnt/storage/roms/arcade \
     mame-xml/mame2003-plus.xml \
     mame-xml/mame2014.xml \
     mame-xml/mame2016.xml
@@ -128,7 +142,10 @@ When multiple DATs are compared, the best-matching one is flagged with `← best
 Best match: mame2016 — 98% of folder files recognised (368 / 373)
 ```
 
-A perfect match (100% Folder match, 0 unmatched) confirms the folder is a complete romset for that version:
+A 100% Folder match with no unmatched files means every filename was recognized.
+Collection % separately reports parent-game coverage. Neither verifies ROM bytes,
+archive contents or runtime compatibility; matching names alone cannot certify a
+complete, valid romset:
 
 ```
 │ mame2003-plus │  5257 │  2926 │  5256 │  100% │  100% │
@@ -140,5 +157,5 @@ DATs with identical machine lists are automatically flagged (e.g. a mislabelled 
 Add `--detail` to list files in the folder that are not found in any DAT:
 
 ```bash
-python3 romcurator.py dat-check /mnt/storage/roms/arcade mame-xml/mame2016.xml --detail
+python3 romcurator.py roms check-dat /mnt/storage/roms/arcade mame-xml/mame2016.xml --detail
 ```

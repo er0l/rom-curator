@@ -60,15 +60,15 @@ can be used after configured regional choices.
 ## Audit and preview
 
 ```bash
-python3 romcurator.py media-report --systems snes
-python3 romcurator.py media-report --systems snes --details
-python3 romcurator.py media-report --systems snes --json
+python3 romcurator.py metadata audit --systems snes
+python3 romcurator.py metadata audit --systems snes --details
+python3 romcurator.py metadata audit --systems snes --json
 
 # Entirely offline: cached availability when known, otherwise reported as unknown
-python3 romcurator.py scrape-media --provider screenscraper --systems snes --limit 5
+python3 romcurator.py scrape fetch --provider screenscraper --systems snes --limit 5
 
 # Online lookup preview: consumes quota, writes no cache, media or XML
-python3 romcurator.py scrape-media --provider screenscraper --systems snes --lookup --limit 5
+python3 romcurator.py scrape fetch --provider screenscraper --systems snes --lookup --limit 5
 ```
 
 Global options such as `--roms`, `--database` and `--config` precede the command.
@@ -88,15 +88,15 @@ Title-only fallback is disabled when multiple live games share that parsed title
 
 ```bash
 # Small first batch; images, one video and one manual per matched game
-python3 romcurator.py scrape-media --provider screenscraper --systems snes --execute --limit 5
+python3 romcurator.py scrape fetch --provider screenscraper --systems snes --execute --limit 5
 
 # Include screenshots and logos
-python3 romcurator.py scrape-media --provider screenscraper --systems snes \
+python3 romcurator.py scrape fetch --provider screenscraper --systems snes \
   --types image,screenshot,marquee,video,manual --execute
 
-# Download without writing XML; cached text remains available to gen-gamelist
-python3 romcurator.py scrape-media --provider screenscraper --systems snes --execute --no-gamelist
-python3 romcurator.py gen-gamelist --systems snes --execute
+# Download without writing XML; cached text remains available to metadata enrich
+python3 romcurator.py scrape fetch --provider screenscraper --systems snes --execute --no-gamelist
+python3 romcurator.py metadata enrich --systems snes --offline --execute
 ```
 
 `--limit` bounds games needing resources, not HTTP requests or downloaded files.
@@ -144,7 +144,7 @@ unavailable provider media or no verified match are reported outcomes, not error
 XML updates fill missing text fields and preserve existing user names,
 descriptions, favorites, ratings, custom tags, attributes, comments, folder entries
 and unrelated games. Scraping groups writes by physical gamelist path, including
-shared arcade media roots. `gen-gamelist` also retains sibling entries and selects
+shared arcade media roots. `metadata enrich` also retains sibling entries and selects
 one deterministic ROMM record per local game. Stale entries are not implicitly
 pruned. Malformed XML or duplicate game paths abort rather than get overwritten.
 
@@ -155,16 +155,17 @@ writes. These backups are separate from the recycle bin used by cleanup tools.
 
 ## Current boundaries
 
-- `fetch-media` and default `scrape-media` now share the authenticated ROMM
+- `scrape fetch-romm` and default `scrape fetch` now share the authenticated ROMM
   pipeline. This direct adapter is separate and must be selected explicitly.
-- Existing `clean-media` still provides separate dry-run/recycling behavior.
+- Existing `metadata clean-media` still provides separate dry-run/recycling behavior.
   Full XML-reference ownership, inventory-completeness checks and restore-manifest
   hardening remain in the implementation plan. Review its plan before execution,
   especially for custom media names. Scraping never invokes cleanup automatically.
-- Metadata export now includes flat `manuals/` and `pdfs/` assets and full-stem
-  suffix names. Nested media export, filtered destination gamelists, subpath-only
-  export ownership and ES-DE's separate media tree still need implementation.
-  This first release updates the NAS library; it does not deploy ES-DE media.
+- Legacy `export build --with-metadata` includes flat `manuals/` and `pdfs/`
+  assets and full-stem suffix names, with the limits in [Exports](EXPORTS.md).
+  Use [`export sync --device PROFILE`](WORKFLOWS.md#update-a-device) for nested
+  media, filtered destination XML and ES-DE's separate media/gamelist roots.
+  Scraping updates the NAS library; outgoing deployment is a separate step.
 - A configured online smoke test still requires valid developer/user credentials.
   Automated tests use disposable ROM/media trees and mocked HTTP only.
 

@@ -196,7 +196,7 @@ the physical root and physical system directories.
 | `ROUTE arcade -> mame` | Export translates the NAS folder to another target name | Keep the NAS folder as it is; export handles routing |
 | `NO TARGET MAPPING` | The selected layout has no verified destination for this system | Keep it on the master; add a reviewed layout route only if you intend to export it there |
 | `SUPPORT bios` | Recognized support data, outside game-system export | Deploy BIOS separately when needed |
-| `SHARED` | Multiple source systems route to the same destination | No automatic fix; device sync refuses conflicting ROM/media paths |
+| `SHARED` | Multiple source systems route to the same destination | No automatic fix; export sync refuses conflicting ROM/media paths |
 | `error: ...` | A structural or filesystem problem was found | Review the specific problem before proceeding |
 | `NAS mapping validation: OK` | No mapping-check warnings or errors were found | No corrective action required |
 

@@ -2,23 +2,23 @@
 
 [Documentation index](README.md) · [Project overview](../README.md)
 
-Preview maintenance actions before changing existing media folders. For ownership-aware audit statuses, start with [media-report](ROMM_MEDIA.md).
+Preview maintenance actions before changing existing media folders. For ownership-aware audit statuses, start with [metadata audit](ROMM_MEDIA.md).
 
-- [rename-media](#rename-media)
-- [normalize-media](#normalize-media)
-- [clean-media](#clean-media)
-- [cleanup-gamelist](#cleanup-gamelist)
+- [metadata rename-media](#metadata-rename-media)
+- [metadata normalize-media](#metadata-normalize-media)
+- [metadata clean-media](#metadata-clean-media)
+- [metadata cleanup-gamelist](#metadata-cleanup-gamelist)
 - [Ownership and cleanup limits](#ownership-and-cleanup-limits)
 
-## rename-media
+## metadata rename-media
 
 Rename media files that carry old No-Intro / GoodTools region tags in their
 name so they match the current ROM naming convention.
 
 ```bash
-python3 romcurator.py rename-media                            # dry-run all systems
-python3 romcurator.py rename-media --systems snes             # dry-run one system
-python3 romcurator.py rename-media --systems snes --execute   # apply renames
+python3 romcurator.py metadata rename-media  # dry-run all systems
+python3 romcurator.py metadata rename-media --systems snes  # dry-run one system
+python3 romcurator.py metadata rename-media --systems snes --execute  # apply renames
 ```
 
 The tool strips trailing `(…)` and `[…]` groups from the file stem while
@@ -33,25 +33,25 @@ Renames are skipped if the destination already exists.  Arcade systems use
 short MAME names with no region tags, so the tool correctly proposes 0
 renames there.
 
-Subpath systems (e.g. `--systems mame2003-plus`) resolve to the parent media
-folder (`arcade/`) automatically.
+Explicitly nested NAS mappings resolve to their shared parent media root.
+The current top-level `mame2003-plus/` mapping uses its own media directory.
 
-## normalize-media
+## metadata normalize-media
 
 Consolidate scattered media subfolders (`wheel/`, `boxart/`, `snap/`, etc.)
 into the two canonical Batocera folders (`images/` and `videos/`) using the
 scraper-suffix naming convention:
 
 ```bash
-python3 romcurator.py normalize-media                         # dry-run all systems
-python3 romcurator.py normalize-media --systems snes          # dry-run one system
-python3 romcurator.py normalize-media --execute               # apply moves
+python3 romcurator.py metadata normalize-media  # dry-run all systems
+python3 romcurator.py metadata normalize-media --systems snes  # dry-run one system
+python3 romcurator.py metadata normalize-media --execute  # apply moves
 
 # Also rename plain-stem files already in images/videos to add the suffix
-python3 romcurator.py normalize-media --rename-inline --execute
+python3 romcurator.py metadata normalize-media --rename-inline --execute
 
 # Also move superseded source files where the destination already exists
-python3 romcurator.py normalize-media --clean-superseded --execute
+python3 romcurator.py metadata normalize-media --clean-superseded --execute
 ```
 
 Source → destination mapping:
@@ -76,27 +76,27 @@ suffix-style file for the same title already exists at the destination.
 
 **Misplaced preview images**: some scrapers deposit PNG screenshots into
 `videos/` (named `*-video.png`) instead of actual video files.
-`normalize-media` detects these by checking file extensions inside `videos/`
+`metadata normalize-media` detects these by checking file extensions inside `videos/`
 and proposes moving them to `images/{title}-thumb.png`.
 
-Subpath systems (e.g. `--systems mame2003-plus`) resolve to the parent media
-folder (`arcade/`) automatically.
+Explicitly nested NAS mappings resolve to their shared parent media root.
+The current top-level `mame2003-plus/` mapping uses its own media directory.
 
-## clean-media
+## metadata clean-media
 
 Remove orphaned media files — images, videos, boxart, wheel art, and other
 scraper assets — whose corresponding ROM no longer exists in the inventory.
 
 ```bash
-python3 romcurator.py clean-media                            # dry-run all systems
-python3 romcurator.py clean-media --systems snes             # dry-run one system
-python3 romcurator.py clean-media --systems snes,nes --execute
-python3 romcurator.py clean-media --media-folders boxart,wheel --execute
+python3 romcurator.py metadata clean-media  # dry-run all systems
+python3 romcurator.py metadata clean-media --systems snes  # dry-run one system
+python3 romcurator.py metadata clean-media --systems snes,nes --execute
+python3 romcurator.py metadata clean-media --media-folders boxart,wheel --execute
 
 # Also remove plain-stem files shadowed by suffix-style versions
-python3 romcurator.py clean-media --superseded --execute
+python3 romcurator.py metadata clean-media --superseded --execute
 # Remove JPG files that have a PNG counterpart (prefer lossless)
-python3 romcurator.py clean-media --prefer-png --execute
+python3 romcurator.py metadata clean-media --prefer-png --execute
 ```
 
 Scanned subfolders (default, all configurable via `--media-folders`):
@@ -113,7 +113,8 @@ Two naming conventions are matched automatically:
 `--superseded` additionally flags plain-stem files in `images/` and `videos/`
 that are shadowed by a suffix-style version for the same title (e.g.
 `drakton.png` when `drakton-image.png` exists).  These files match a ROM so
-they are not orphaned, but they are never picked up by gen-gamelist.
+they are not orphaned. This cleanup heuristic is not proof that the plain-stem
+file is unused; enrichment can retain valid explicit XML references to it.
 
 `--prefer-png` removes JPG/JPEG files that have an identical-stem PNG in the
 same folder (e.g. `1942-image.jpg` when `1942-image.png` exists).  JPG files
@@ -121,28 +122,28 @@ with no PNG counterpart are left untouched.
 
 System files (`Thumbs.db`, `.DS_Store`, `gamelist.xml`, etc.) are always skipped.
 
-Subpath systems (e.g. `--systems mame2003-plus`) resolve to the parent media
-folder (`arcade/`) automatically.
+Explicitly nested NAS mappings resolve to their shared parent media root.
+The current top-level `mame2003-plus/` mapping uses its own media directory.
 
 Run `inventory update --systems <system>` first to ensure the database is up to date
 before executing, so recently added ROMs are not incorrectly flagged.
 
 ## Ownership and cleanup limits
 
-`clean-media` uses its existing matching heuristics; it is not a full ownership
+`metadata clean-media` uses its existing matching heuristics; it is not a full ownership
 reconciliation engine. Media reported as unlinked can still belong to a live
 game. Review [the audit and safety boundaries](ROMM_MEDIA.md) and generate missing
 XML links before deciding what to remove. Removed files use the configured
 [recycle bin](ARCHIVE_MAINTENANCE.md#recycle-bin).
 
-## cleanup-gamelist
+## metadata cleanup-gamelist
 
 Consolidate repeated `<game>` entries that point to the same ROM path. This
 changes XML only. It does not remove ROMs or media, identify duplicate ROM
 payloads, or fetch metadata.
 
 ```bash
-./romcurator cleanup-gamelist --gamelist /mnt/storage/roms/gba/gamelist.xml --review /tmp/gba-duplicates.json
+./romcurator metadata cleanup-gamelist --gamelist /mnt/storage/roms/gba/gamelist.xml --review /tmp/gba-duplicates.json
 ```
 
 The preview merges identical data and fills missing fields from complementary
@@ -161,7 +162,7 @@ value index for each conflict you have reviewed:
 Apply the reviewed choices with:
 
 ```bash
-./romcurator cleanup-gamelist --gamelist /mnt/storage/roms/gba/gamelist.xml --resolutions /tmp/gba-choices.json --review /tmp/gba-resolved-review.json --execute
+./romcurator metadata cleanup-gamelist --gamelist /mnt/storage/roms/gba/gamelist.xml --resolutions /tmp/gba-choices.json --review /tmp/gba-resolved-review.json --execute
 ```
 
 Review paths must be new files. Without `--resolutions`, execution consolidates
@@ -172,5 +173,5 @@ position and ROM path spelling are retained. XML is backed up in the system's
 may contain personal play history; keep them private. A saved report describes
 the plan, not proof of execution; inspect the command result and saved XML.
 
-After cleanup, rerun `gen-gamelist` or device reconciliation to enrich entries
+After cleanup, rerun `metadata enrich` or device reconciliation to enrich entries
 that were previously excluded because of duplicate paths.

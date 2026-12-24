@@ -2,122 +2,156 @@
 
 [Documentation index](README.md) · [Project overview](../README.md)
 
-All commands start with `python3 romcurator.py`. Use `--help` after a command for
-its complete argument list. The links below explain the workflows and examples.
+Run `./romcurator` or `python3 romcurator.py` from the repository root with the
+virtual environment active. Without a command, a terminal opens the guided menu;
+noninteractive use prints saved status. Bare groups print help without loading
+the library. Use `GROUP ACTION --help` for the complete option list.
 
-Start with the [functional command guide](CLI.md). Bare `inventory`, `import`,
-`export`, `metadata`, `device`, `scrape` or `roms` prints that group's help;
-`GROUP ACTION --help` lists supported parameters without starting work.
-
-| Task | Command |
-| --- | --- |
-| Inspect the saved catalog | `inventory status --systems gba` |
-| Plan GBA payload additions/recovery | `import roms --source ROM_ROOT --systems gba --report NEW_PLAN.json` |
-| Compare incoming and master folders | `import compare --source PATH --target PATH` |
-| Import missing metadata/media for matching ROMs | `import metadata --device PROFILE --systems gba --source PATH` |
-| Preview device selection | `export plan --device PROFILE --systems gba` |
-| Export the selection and frontend files | `export sync --device PROFILE --systems gba --dest PATH` |
-| Link local media and fill remaining ROMM gaps | `metadata enrich --systems gba` |
-| Look up missing resources | `scrape fetch --systems gba --lookup` |
-| Inspect duplicate ROM candidates | `roms dedup --system gba` |
-
-[GBA ROM consolidation](IMPORT.md) supports reviewed additions and zero-filled
-master recovery. ROM imports for other systems and profile-free exports remain
-future work. See the guide for current limits and
-write behavior. All original commands below remain compatibility routes.
-
-All inventory command parameters, usage, report meanings and mapping-check
-instructions are maintained in [Inventory](INVENTORY.md).
-
-## Everyday workflows
-
-| Command | Purpose | Writes |
-| --- | --- | --- |
-| [`status`](WORKFLOWS.md#inspect-readiness) | Show saved inventory overview and library/cache/device readiness | None |
-| [`menu`](WORKFLOWS.md#guided-menu) | Guided task selection; also opens when run without arguments in a terminal | Only after confirmation; reports have their own prompt |
-| [`library`](WORKFLOWS.md#refresh-the-library) `refresh [SYSTEMS]` | Refresh inventory and configured ROMM cache in order | Saved metadata with `--execute`; preview uses temporary SQLite |
-| [`media`](WORKFLOWS.md#complete-media) `complete [SYSTEMS]` | Inventory, local linking, ROMM downloads, XML and final coverage | Inventory/media/cache/XML with `--execute` |
-| [`device`](DEVICE_REVIEW.md) `review PROFILE` | Review missing GBA ROMs and variants; restore or keep off one card | New review JSON by default; selected card copies/state with `--execute`; no NAS removals |
-| [`device`](WORKFLOWS.md#update-a-device) `sync PROFILE` | Inventory, selection, frontend output and transfer | Inventory/device/receipt with `--execute`; reconciliation previews write a local hash cache unless `--no-hash-cache`; `--rehash` forces fresh payload reads |
-
-Use `./romcurator --advanced-help` to list the individual tools below.
-They are also grouped under Menu > All tools by function. See the
-[feature map](FEATURE_MAP.md) for coverage and remaining guided forms.
-
-## Inventory, systems and profiles
-
-| Command | Purpose | Writes |
-| --- | --- | --- |
-| [`inventory`](INVENTORY.md) | Show help; use `status` for saved catalog or `scan`/`update` to refresh, optionally scoped with `--systems` | None for status; SQLite for scan/update |
-| [`report`](INVENTORY.md) | Print library statistics | Timestamped report |
-| [`mappings`](INVENTORY.md#mapping-model) | Print mappings; `--check-nas` checks actual folders and target naming; `--target unofficialos` selects another layout | None |
-| [`scan-systems`](INVENTORY.md#discover-systems-and-compare-a-profile) | Discover folders not covered by the mappings | None; prints discovery results |
-| [`compare-systems`](INVENTORY.md#discover-systems-and-compare-a-profile) | Compare inventory systems with a profile | None |
-| [`folder-check`](ARCHIVE_MAINTENANCE.md#compare-folders) | Compare filenames and sizes across two folders | None |
-| [`profiles`](PROFILES.md) | List and validate profiles | None |
-| [`profile`](PROFILES.md) | Inspect a profile and target aliases | None |
-| [`profile-add`](PROFILES.md) | Add canonical systems to a profile | Profile YAML immediately |
-| [`profile-remove`](PROFILES.md) | Remove/exclude systems in a profile | Profile YAML immediately |
-
-## Selection and device transfer
-
-| Command | Purpose | Writes |
-| --- | --- | --- |
-| [`explain`](EXPORTS.md) | Preview selection and filter reasons | None |
-| [`build`](EXPORTS.md) | Generate a profile's export file lists | Manifests with `--execute` |
-| [`sync`](EXPORTS.md) | Refresh manifests; optionally prune stale system lists | Manifests with `--execute`; prune also requires `--yes` |
-| [`rom-rsync`](DEVICE_SYNC.md) | Copy NAS files to a device using a manifest | Destination with `--execute`; `--delete` opts into destination cleanup |
-| [`nas-curate`](DEVICE_SYNC.md) | Review NAS games removed from a device | NAS recycle moves with `--execute` and interactive choices |
-
-## Metadata and media
-
-| Command | Purpose | Writes |
-| --- | --- | --- |
-| [`romm-sync`](ROMM_SYNC.md) | Refresh cached ROMM metadata | SQLite cache; `--reset` clears it first |
-| [`media-report`](MEDIA.md) | Audit local media and XML references | None; `--json` prints JSON |
-| [`scrape-media`](MEDIA.md) | Plan or fetch missing media, using ROMM by default | Media/cache/XML with `--execute`; `--lookup` only checks availability |
-| [`fetch-media`](MEDIA.md#covers-and-screenshots) | Fetch ROMM covers/screenshots or explicit types | Media/cache/XML with `--execute` |
-| [`cleanup-gamelist`](MEDIA_MAINTENANCE.md#cleanup-gamelist) | Consolidate duplicate XML entries; review conflicting values | XML/backups with `--execute`; optional review JSON |
-| [`gen-gamelist`](MEDIA.md#gamelistxml-generation) | Refresh inventory, add ROM entries, link local media/cache, then fetch missing ROMM media/text | Inventory/cache/media/XML/backups with `--execute`; `--offline` disables ROMM |
-| [`rename-media`](MEDIA_MAINTENANCE.md) | Align media names with ROM filenames | Renames with `--execute` |
-| [`normalize-media`](MEDIA_MAINTENANCE.md) | Normalize supported media naming conventions | Renames with `--execute` |
-| [`clean-media`](MEDIA_MAINTENANCE.md) | Preview/recycle media using existing cleanup heuristics | Recycle moves with `--execute` |
-
-## Archives, arcade and curation
-
-| Command | Purpose | Writes |
-| --- | --- | --- |
-| [`zip-roms`](ARCHIVE_MAINTENANCE.md) | Compress eligible raw ROMs | Archives and recycled originals with `--execute` |
-| [`dedup-roms`](ARCHIVE_MAINTENANCE.md) | Select duplicate title variants for recycling | Recycle moves with `--execute` |
-| [`zip-check`](ARCHIVE_MAINTENANCE.md) | Check ZIP contents against system rules | None |
-| [`gen-m3u`](ARCHIVE_MAINTENANCE.md) | Generate multi-disc playlists | Playlists with `--execute` |
-| [`arcade-import`](ARCADE.md) | Import MAME XML/DAT classification | SQLite arcade metadata |
-| [`arcade-analyze`](ARCADE.md) | Summarize arcade inventory and classification | Timestamped report |
-| [`dat-check`](ARCADE.md) | Compare a ROM folder with DAT machine lists | None |
-| [`compat-import`](COMPATIBILITY.md) | Import compatibility spreadsheets | Compatibility YAML |
-| [`curate-report`](CURATION.md) | Report low-value candidates or top-rated games | Timestamped report |
-
-## Global options and execution
-
-Global path overrides precede the command:
+## Command and option order
 
 ```bash
-python3 romcurator.py --roms /mnt/storage/roms --database /tmp/curator.sqlite inventory update --systems snes
-python3 romcurator.py gen-gamelist --help
+./romcurator --database /tmp/curator.sqlite inventory update --systems snes
+./romcurator export plan --device r36s --systems snes,gba
+./romcurator import metadata --device odroidgosuper --systems gba --source /media/card/roms
+./romcurator export sync --help
 ```
 
-Use `--config`, `--roms`, `--database`, `--exports`, `--reports`, `--recycle-bin`,
-`--mappings` or `--profiles` as described in [configuration](CONFIGURATION.md).
-Most system filters use `--systems snes,gba`; `dedup-roms` and `arcade-analyze`
-use singular `--system`. Check the linked guide for each command.
+Global options precede the group. Action options follow the action. Use canonical
+system keys, even when NAS/device folders have different names. See
+[configuration](CONFIGURATION.md) for `--config`, `--roms`, `--database`,
+`--exports`, `--reports`, `--recycle-bin`, `--mappings` and `--profiles`.
 
-Dry-run defaults apply to maintenance, export and transfer actions. Inventory,
-imports, profile edits and report generation write their documented outputs
-without `--execute`. Do not infer write behavior from another command.
+| Scope | Syntax |
+| --- | --- |
+| Device selection for grouped profile/export/import actions | `--device PROFILE` |
+| Most system filters | `--systems snes,gba` |
+| ZIP compression, deduplication, arcade reporting | `--system gba` (one system) |
+| Compatibility import override | `--system psp` (one spreadsheet only) |
+| Existing task workflows | `library refresh snes,gba`, `media complete snes,gba` (positional systems) |
+| Profile comparison and card review | `inventory compare PROFILE`, `device review PROFILE ...` (positional profile) |
+| Incoming metadata | `import metadata --source ROM_ROOT --report NEW_PATH` |
+| Outgoing device update | `export sync --dest ROM_ROOT`; ES-DE also supports `--media-dest` and `--gamelists-dest` |
 
-`device sync --reconcile --systems SYSTEM,...` is the incoming-only mode for all
-profile systems (omit `--systems` for all present). It verifies ROM identities, fills missing NAS metadata/media on `--execute` and saves
-a change report. An explicit `--reconcile-report PATH` also saves a preview report.
-Device files, ROMs and deletion decisions are unchanged. See [reconciliation](DEVICE_RECONCILIATION.md).
-Add `--verbose` to print each checked game, proposed changes, retained/skipped
-items and completed imports as reconciliation runs.
+`export sync` does not accept reconciliation/hash-cache flags, `--delete`, or the
+manifest tools' year/MAME overrides. Use `import metadata` for incoming data,
+`export transfer` for explicit destination deletion, and profile selection rules
+for the full outgoing workflow. The [functional guide](CLI.md) explains the order
+of inventory, import, enrichment and export.
+
+## Inventory
+
+All parameters, reports, hash semantics and mapping checks are documented in
+[Inventory](INVENTORY.md).
+
+| Command | Purpose | Writes |
+| --- | --- | --- |
+| `inventory status [--systems SYSTEMS] [--json NEW_PATH]` | Read saved catalog totals | Optional new JSON report |
+| `inventory scan [--systems SYSTEMS] [--verbose]` | Rebuild file/XML/media observations | SQLite immediately |
+| `inventory update [--systems SYSTEMS] [--verbose]` | Incrementally refresh observations | SQLite immediately |
+| `inventory verify [--systems SYSTEMS] [--rehash]` | Establish stored-file hashes and game manifests | SQLite immediately |
+| `inventory systems` | Discover mapped, absent and unknown folders | None |
+| `inventory check [--target TARGET] [--require-present]` | Validate master folder boundaries and target routes | None |
+| `inventory compare PROFILE` | Compare discovered systems with a profile | None |
+| `inventory mappings [--check-nas]` | Print definitions; optionally check folders | None |
+| `inventory details [--systems SYSTEMS] [--reports DIR]` | Detailed legacy ROM-file breakdown | Timestamped report |
+
+`inventory report` is a compatibility alias for `inventory status`.
+`inventory details` is the grouped form of the original top-level `report`.
+
+## Import into the master
+
+| Command | Purpose | Writes |
+| --- | --- | --- |
+| [`import roms`](IMPORT.md) `--source ROM_ROOT --systems gba --report NEW_PLAN.json` | Audit GBA payload identity and propose additions/recovery | Payload hash cache and new plan |
+| `import roms --plan PLAN.json` | Inspect a saved plan | None |
+| `import roms --plan PLAN.json --add-missing --recover-zero-filled --execute` | Apply selected categories from a revalidated plan; either category can be omitted | Master ROMs, recycle copies for recovery, execution journal |
+| [`import compare`](ARCHIVE_MAINTENANCE.md#compare-folders) `--source PATH --target PATH` | Compare filenames/sizes, without verifying contents | None |
+| [`import metadata`](DEVICE_RECONCILIATION.md) `--device PROFILE [--systems SYSTEMS] [--source PATH]` | Fill missing master metadata/media for verified matching ROMs | Preview may write hash cache and explicit `--report`; `--execute` writes media/XML/backups and outcome report |
+| [`import review-deletions`](DEVICE_SYNC.md#import-review-deletions) `--device PROFILE` | Legacy manifest-based review of ROMs missing from a device | Confirmed NAS recycle moves with `--execute` and interactive choices |
+
+ROM payload consolidation currently supports GBA only. Metadata import supports
+all configured profile systems on local mounted sources. It preserves existing
+nonempty values and does not import unmatched ROMs. `--rehash` and
+`--no-hash-cache` are mutually exclusive on both import workflows. Plan/report
+paths must be new files outside both ROM roots. See the linked guides for limits.
+
+## Export to a device
+
+| Command | Purpose | Writes |
+| --- | --- | --- |
+| [`export plan`](EXPORTS.md#preview-the-selection) `--device PROFILE` | Preview selection, filters and space estimates from saved inventory | None |
+| [`export sync`](WORKFLOWS.md#update-a-device) `--device PROFILE` | Refresh inventory, select games, prepare filtered frontend output and transfer | Inventory/device/receipt with `--execute`; preview uses temporary staging |
+| [`export build`](EXPORTS.md#write-a-manifest) `--device PROFILE` | Build legacy local file-list manifests | Manifests with `--execute`; no ROM copies/hardlinks |
+| [`export refresh`](EXPORTS.md#refresh-after-changing-a-profile) `--device PROFILE` | Refresh legacy manifests | Manifests with `--execute`; stale-list pruning also requires `--prune --yes` |
+| [`export transfer`](DEVICE_SYNC.md#export-transfer) `--device PROFILE` | Transfer an existing legacy manifest | Destination with `--execute`; `--delete` opts into rsync destination deletion |
+
+All accept optional `--systems SYSTEMS`. `export sync` handles the complete
+outgoing workflow; build/refresh/transfer are an alternative manifest workflow,
+not additional required sync steps. `export plan`, `build` and `refresh` accept
+`--from YEAR`, `--to YEAR` and `--mame-versions VERSIONS`. Only build/refresh accept
+`--with-metadata`; their flat media/XML export has the limits in [Exports](EXPORTS.md).
+
+## Metadata and scraping
+
+| Command | Purpose | Writes |
+| --- | --- | --- |
+| [`metadata status`](INVENTORY.md#status-and-reports) | Read saved catalog metadata/media counts | Optional new `--json PATH` report |
+| [`metadata audit`](MEDIA.md) | Inspect current local media and XML references | None; `--json` prints JSON to stdout |
+| [`metadata enrich`](MEDIA.md#gamelistxml-generation) | Refresh inventory, add ROM entries, link local media/cache, then fetch remaining ROMM gaps | Inventory/cache/media/XML/backups with `--execute`; offline preview by default; `--offline` disables provider requests |
+| [`metadata refresh`](ROMM_SYNC.md) | Refresh the whole ROMM cache | SQLite immediately; `--reset` clears it first |
+| [`metadata cleanup-gamelist`](MEDIA_MAINTENANCE.md#metadata-cleanup-gamelist) `--gamelist PATH` | Consolidate duplicate XML paths; preserve unresolved conflicts | XML/backups with `--execute`; optional new `--review` JSON even in preview |
+| [`metadata rename-media`](MEDIA_MAINTENANCE.md#metadata-rename-media) | Align media filenames | Renames with `--execute` |
+| [`metadata normalize-media`](MEDIA_MAINTENANCE.md#metadata-normalize-media) | Normalize media folders/names | Moves/renames with `--execute` |
+| [`metadata clean-media`](MEDIA_MAINTENANCE.md#metadata-clean-media) | Review existing cleanup heuristics | Recycle moves with `--execute` |
+| [`metadata import-arcade`](ARCADE.md) | Import full MAME classification or a `--version` name index | SQLite immediately |
+| [`metadata arcade-report`](ARCADE.md) | Summarize cached arcade inventory/classification; optional `--system` | Timestamped report |
+| [`metadata import-compat`](COMPATIBILITY.md) `XLSX [XLSX ...]` | Import hardware compatibility spreadsheets | Compatibility YAML immediately |
+| [`scrape fetch`](ROMM_MEDIA.md) | Preview, look up or fetch missing media/text; ROMM is the default provider | Media/cache/XML with `--execute`; `--lookup` reads live availability without local writes |
+| [`scrape fetch-romm`](MEDIA.md#covers-and-screenshots) | Fetch ROMM media; default types are image/screenshot | Media/cache/XML with `--execute` |
+
+Most local metadata/media actions accept `--systems SYSTEMS`. `metadata refresh`
+refreshes the entire ROMM cache and has no system filter. `scrape fetch` and
+`fetch-romm` also accept `--rom PATH` for one already inventoried ROM.
+`--lookup`, `--provider`, `--limit`, `--refresh` and `--no-gamelist` belong to
+`scrape fetch`; they are not options on `fetch-romm`.
+
+## ROM maintenance and curation
+
+| Command | Purpose | Writes |
+| --- | --- | --- |
+| [`roms zip`](ARCHIVE_MAINTENANCE.md#roms-zip) | Compress eligible raw ROMs; optional `--system` | Archives/recycled originals with `--execute` |
+| [`roms dedup`](ARCHIVE_MAINTENANCE.md#roms-dedup) | Select lower-priority title variants; optional `--system` and `--romm-dupes` | Recycle moves with `--execute` |
+| [`roms check-zips`](ARCHIVE_MAINTENANCE.md#roms-check-zips) | Check archive members against extension rules | None |
+| [`roms playlists`](ARCHIVE_MAINTENANCE.md#roms-playlists) | Generate multi-disc M3U files | Playlists with `--execute` |
+| [`roms curate`](CURATION.md) | Report low-value candidates or `--top` rated games | Timestamped report |
+| [`roms compare`](ARCHIVE_MAINTENANCE.md#compare-folders) `--source PATH --target PATH` | Filename/size comparison, also available as `import compare` | None |
+| [`roms check-dat`](ARCADE.md#roms-check-dat--identify-your-romset-version) `FOLDER DAT [DAT ...]` | Compare folder filenames with MAME DAT lists | None |
+
+## Profiles, menu and task workflows
+
+| Command | Purpose | Writes |
+| --- | --- | --- |
+| [`device list`](PROFILES.md) | List and validate profiles | None |
+| `device show --device PROFILE` | Inspect a profile and target aliases | None |
+| `device add-systems --device PROFILE --systems SYSTEMS` | Add canonical systems | Profile YAML immediately |
+| `device remove-systems --device PROFILE --systems SYSTEMS` | Remove/exclude canonical systems | Profile YAML immediately |
+| [`device review`](DEVICE_REVIEW.md) `PROFILE --systems gba --from-report PATH` | Prepare GBA restore/keep-off/variant decisions; use `--review PATH` to reopen | New review JSON by default; selected card copies/state with `--execute` |
+| [`status`](WORKFLOWS.md#inspect-readiness) | Saved overview and library/cache/device readiness | None |
+| [`menu`](WORKFLOWS.md#guided-menu) | Guided tasks and categorized tool help | Workflow confirmation before applying; reports have their own prompt |
+| [`library refresh`](WORKFLOWS.md#refresh-the-library) `[SYSTEMS]` | Inventory then configured ROMM cache refresh | Saved metadata with `--execute`; preview uses temporary SQLite |
+| [`media complete`](WORKFLOWS.md#complete-media) `[SYSTEMS]` | Inventory, local linking, downloads, XML and coverage | Inventory/cache/media/XML with `--execute` |
+
+## Compatibility and execution
+
+All original flat command names remain callable. `device sync PROFILE` is the
+compatibility form of `export sync --device PROFILE`. Its incoming
+`--reconcile` mode corresponds to `import metadata --device PROFILE`, with
+`--source` replacing `--dest` and `--report` replacing `--reconcile-report`.
+`device review` still takes a positional profile. See the [complete tool
+mapping](FEATURE_MAP.md) and `./romcurator --advanced-help` for original names.
+
+Maintenance, ROM import and outgoing transfer workflows preview by default.
+Explicit inventory writes, ROMM/classification imports, profile edits and report
+generation have their own write behavior as shown above. Preview may still write
+a requested report or disposable hash cache. Destination `--delete` removals do
+not use the NAS recycle bin. Read each action's help before execution.
