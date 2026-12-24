@@ -1,6 +1,6 @@
 # NAS ROM archive layout
 
-[Documentation index](README.md) · [Project overview](../README.md) · [System mappings](SYSTEMS.md)
+[Documentation index](README.md) · [Project overview](../README.md) · [Inventory mapping guide](INVENTORY.md#mapping-model)
 
 The NAS is the master library. Keep media with the ROM systems here and adapt
 names/paths during device export. Batocera is the default naming reference;
@@ -130,8 +130,10 @@ Other recognized legacy cleanup folders include `snap`, `boxart`, `wheel`,
 `cartart`, `mixart`, `logos`, `fanarts`, `backcovers`, `marquees` and `media`.
 Recognition is command-specific today, which is why the scraping plan unifies it.
 Do not treat all unlinked media as orphaned: other games or explicit XML paths
-may own it. Inventory excludes media/document/XML extensions through
-`config/excluded_extensions.yaml`; it never downloads media.
+may own it. The legacy ROM-file index excludes media/document/XML extensions
+through `config/excluded_extensions.yaml`; the master catalog observes media
+and XML separately. See [Inventory](INVENTORY.md) for catalog scope. Neither
+inventory path downloads media.
 
 For Steam Deck, retain this NAS structure and translate during export to
 `<ES-DE media root>/<target system>/{covers,screenshots,videos,manuals}/<ROM stem>.<ext>`.
@@ -144,51 +146,10 @@ See the [ES-DE guide](https://gitlab.com/es-de/emulationstation-de/-/raw/master/
 
 ## Checking the archive
 
-```bash
-# Validate mapping definitions and device alias references, without filesystem access
-python3 romcurator.py mappings
-
-# Compare the configured NAS root against mappings (read-only; no database needed)
-python3 romcurator.py mappings --check-nas
-
-# Compare routes for the Odroid running UnofficialOS
-python3 romcurator.py mappings --check-nas --target unofficialos
-
-# Use a different archive root
-python3 romcurator.py --roms ./roms-test mappings --check-nas
-
-# Require the complete mapping catalog to be physically present (usually unnecessary)
-python3 romcurator.py mappings --check-nas --require-present
-
-# Independently validate configured device profiles
-python3 romcurator.py profiles
-```
-
-`--check-nas` checks root-level folders and explicit nested mapped paths. Namespace
-containers that are not themselves systems are also inspected for unknown children.
-It reports unmapped folders, case mismatches, duplicate/case-conflicting paths,
-non-directory paths, ignored-but-mapped paths and symlinks. Symlinks are not
-followed: supply the physical ROM root and physical system directories for this
-check. Hidden directories follow `scan.ignore_hidden`; explicitly excluded names
-follow `scan.exclude_system_folders`. Ordinary root files are not system folders.
-
-Mapped systems absent from your collection are counted as unavailable, not errors,
-unless `--require-present` is used. An inaccessible/missing root or zero recognized
-systems fails, helping catch unavailable NAS mounts. This check cannot prove that
-a partially populated root is the intended mount; verify mount health separately.
-Errors return exit status 1; warnings alone do not fail. The target summary separates matching names, routed names, missing export mappings
-and support folders. Naming differences and missing target routes do not fail NAS
-validation. No files or database rows are changed, and no provider is contacted.
-
-The checker deliberately does not recurse through game/media contents or guess
-whether arbitrary folders within a mapped system are game folders or additional
-systems. It does not audit media completeness, XML references or actual device
-compatibility. Use `media-report` for the implemented local media/XML audit;
-device-specific frontend validation remains separate work.
-
-For an unmapped folder, either add a reviewed canonical/NAS mapping (and target
-aliases where supported), correct the folder name explicitly, or exclude it if
-it is genuinely support data. The checker does not rename or map folders for you.
+See [Inventory: check folder mappings](INVENTORY.md#check-folder-mappings) for
+the check command, its parameters, output meanings and corrective actions.
+The same guide covers [system discovery and profile comparison](INVENTORY.md#discover-systems-and-compare-a-profile).
+This page describes the physical folder layout and configured system catalog.
 
 ## Complete configured system catalog
 

@@ -24,12 +24,8 @@ ROM copying from arbitrary incoming folders and profile-free exports are not
 implemented by the command remapping. See the guide for current limits and
 write behavior. All original commands below remain compatibility routes.
 
-Bare `inventory` shows usage and examples. Use `inventory ACTION --help` for
-supported parameters. The master catalog commands are `inventory status`, `scan`, `update`, `verify`, `report` (alias for `status`),
-`systems`, `check`, and `compare PROFILE`. They share the configured SQLite
-inventory database; scan/update/verify update index metadata, never ROM files.
-MAME classification is also available as `metadata import-arcade`.
-See [master catalog contents and commands](MASTER_CATALOG.md).
+All inventory command parameters, usage, report meanings and mapping-check
+instructions are maintained in [Inventory](INVENTORY.md).
 
 ## Everyday workflows
 
@@ -52,10 +48,10 @@ They are also grouped under Menu > All tools by function. See the
 | --- | --- | --- |
 | [`inventory`](INVENTORY.md) | Show help; use `status` for saved catalog or `scan`/`update` to refresh, optionally scoped with `--systems` | None for status; SQLite for scan/update |
 | [`report`](INVENTORY.md) | Print library statistics | Timestamped report |
-| [`mappings`](SYSTEMS.md) | Print mappings; `--check-nas` checks actual folders and target naming; `--target unofficialos` selects another layout | None |
-| [`scan-systems`](SYSTEMS.md) | Discover folders not covered by the mappings | None; prints discovery results |
-| [`compare-systems`](SYSTEMS.md) | Compare inventory systems with a profile | None |
-| [`folder-check`](SYSTEMS.md) | Compare filenames and sizes across two folders | None |
+| [`mappings`](INVENTORY.md#mapping-model) | Print mappings; `--check-nas` checks actual folders and target naming; `--target unofficialos` selects another layout | None |
+| [`scan-systems`](INVENTORY.md#discover-systems-and-compare-a-profile) | Discover folders not covered by the mappings | None; prints discovery results |
+| [`compare-systems`](INVENTORY.md#discover-systems-and-compare-a-profile) | Compare inventory systems with a profile | None |
+| [`folder-check`](ARCHIVE_MAINTENANCE.md#compare-folders) | Compare filenames and sizes across two folders | None |
 | [`profiles`](PROFILES.md) | List and validate profiles | None |
 | [`profile`](PROFILES.md) | Inspect a profile and target aliases | None |
 | [`profile-add`](PROFILES.md) | Add canonical systems to a profile | Profile YAML immediately |

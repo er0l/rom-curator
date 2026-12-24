@@ -25,16 +25,14 @@ python3 romcurator.py --help
 
 Create `config.local.yaml` with your `paths` overrides using the
 [configuration guide](CONFIGURATION.md). Keep the shared NAS layout independent
-of device-specific aliases. Compare your folders with the [NAS layout](NAS_LAYOUT.md):
-
-```bash
-python3 romcurator.py mappings --check-nas
-python3 romcurator.py profiles
-```
+of device-specific aliases. Follow [Inventory: check folder mappings](INVENTORY.md#check-folder-mappings)
+to validate the master, and consult [NAS layout](NAS_LAYOUT.md) for the folder tree.
 
 ## Inventory and inspect
 
-Start with a single system so path and mapping mistakes are easy to see:
+Build and inspect the master catalog using [Inventory](INVENTORY.md).
+Start with a single system so path and mapping mistakes are easy to see.
+The existing library workflow can additionally refresh the ROMM cache:
 
 ```bash
 ./romcurator status

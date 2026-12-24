@@ -17,8 +17,8 @@ shows a read-only inventory overview and readiness status before the menu.
 
 | Module | Function | Guide |
 | --- | --- | --- |
-| Inventory | Build/update the master SQLite catalog: ROMs, bundles, XML metadata, media references and hashes | [Master catalog](docs/MASTER_CATALOG.md) · [Legacy reports](docs/INVENTORY.md) |
-| Systems | Map NAS folders to canonical systems and device layouts; check missing mappings | [Systems](docs/SYSTEMS.md) · [NAS layout](docs/NAS_LAYOUT.md) |
+| Inventory | Master SQLite catalog, reports, hashes, system discovery and folder mapping checks | [Inventory](docs/INVENTORY.md) |
+| Systems | Map NAS folders to canonical systems and device layouts; check missing mappings | [Systems](docs/INVENTORY.md#mapping-model) · [NAS layout](docs/NAS_LAYOUT.md) |
 | Profiles | Select systems, regions and games for each device | [Device profiles](docs/PROFILES.md) |
 | Exports | Generate selection manifests without duplicating ROM data | [Export manifests](docs/EXPORTS.md) |
 | Device sync | Export selections, import missing metadata/media from devices, or review device curation | [Device transfer](docs/DEVICE_SYNC.md) · [Incoming import](docs/DEVICE_RECONCILIATION.md) · [Card review](docs/DEVICE_REVIEW.md) |
@@ -48,16 +48,9 @@ Open the guided menu:
 ./romcurator
 ```
 
-Build the master catalog without changing ROMs or gamelists:
-
-```bash
-./romcurator inventory check
-./romcurator inventory scan
-./romcurator inventory status
-```
-
-Use `inventory update` for later refreshes. Hashing is separate with `inventory verify`.
-Run `inventory` for usage, or `inventory status --help` for action parameters.
+Build and maintain the master catalog using the [Inventory guide](docs/INVENTORY.md).
+It covers all inventory commands, first setup, updates, reports, hashes and
+interpretation of folder-mapping checks.
 MAME classification is available as `metadata import-arcade`.
 
 To consolidate device metadata and export a selection, start with previews:

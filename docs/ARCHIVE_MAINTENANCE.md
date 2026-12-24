@@ -9,6 +9,7 @@ Compress ROMs, inspect archives, deduplicate titles and prepare multi-disc playl
 - [zip-check](#zip-check)
 - [Recycle bin](#recycle-bin)
 - [gen-m3u](#gen-m3u)
+- [Compare folders](#compare-folders)
 
 ## zip-roms
 
@@ -20,7 +21,7 @@ python3 romcurator.py zip-roms --system gba  # dry-run one system
 python3 romcurator.py zip-roms --execute     # actually zip
 ```
 
-CD-ROM formats (.bin/.cue, .iso, .img) are intentionally skipped — they involve companion files and need manual handling. After execution, re-run `inventory` to update the database.
+CD-ROM formats (.bin/.cue, .iso, .img) are intentionally skipped — they involve companion files and need manual handling. After execution, refresh the catalog as described in [Inventory](INVENTORY.md#first-catalog-and-later-updates).
 
 ## dedup-roms
 
@@ -46,7 +47,7 @@ Files that are never considered duplicates:
 - `.cue`, `.gdi`, `.sub`, `.sbi`, `.m3u` — companion/cuesheet files that must travel with their primary disc image
 - Files inside game subfolders of `folder_based` systems (e.g. ScummVM data files, megacd audio tracks, switch update packages)
 
-Run `inventory` to rebuild the database after execution.
+After execution, refresh observations using the [Inventory guide](INVENTORY.md#first-catalog-and-later-updates).
 
 ### ROMM cross-title duplicates (`--romm-dupes`)
 
@@ -145,3 +146,37 @@ Disc naming patterns recognised by the parser:
 | Region before disc | `(NA - Disc 1)`, `(EU - Disc 2)` |
 | Disc before region | `(Disc 1 - EU)`, `(Disc 2 - English Patch)` |
 | Amiga / C64 / MSX style | `Disk 1`, `Disk A`, `Disk1`, `DiskA`, `Disk 0` |
+
+
+## Compare folders
+
+Compare a source folder against a target folder to identify which files are already present before consolidating or deleting. **Read-only — no database changes, no files moved.**
+
+```bash
+./romcurator roms compare --source /mnt/storage/roms/cps1 --target /mnt/storage/roms/arcade
+```
+
+Each file in the source is categorised:
+
+| Category | Meaning |
+|----------|---------|
+| ✓ Same name + size | Same filename and size; contents have not been verified |
+| ⚠ Same name, different size | Same filename but different size; investigate before consolidating |
+| ✗ Not in target | Only in source — would be lost if source folder is deleted |
+
+Size mismatches are always printed. Add `--detail` to also list same-size and missing files:
+
+```bash
+./romcurator roms compare --source /mnt/storage/roms/cps1 --target /mnt/storage/roms/arcade --detail
+```
+
+Filter by extension (default: all common ROM extensions):
+
+```bash
+./romcurator roms compare --source /mnt/storage/roms/cps1 --target /mnt/storage/roms/arcade --ext zip,7z
+```
+
+Typical use: before consolidating separate sub-system folders (`cps1/`, `cps2/`, `neogeo/`) into a single `arcade/` folder, run `folder-check` on each to confirm all files are already present and flag any version mismatches.
+
+
+The original `folder-check SOURCE TARGET` command remains supported.

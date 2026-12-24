@@ -86,4 +86,4 @@ Master observations live in [core/catalog.py](../core/catalog.py). Additive
 preserve earlier observations on failure. Scan/update refresh legacy ROM-file
 rows for compatibility, while ROMM/MAME caches are preserved. Stored-file hashes
 and game manifests are separate from normalized GBA payload-cache identities.
-See [master catalog](MASTER_CATALOG.md) for schema, scope and failure semantics.
+See [master catalog](INVENTORY.md) for schema, scope and failure semantics.

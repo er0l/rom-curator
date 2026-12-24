@@ -25,19 +25,13 @@ lists its supported parameters. Help does not load the library or start work:
 | `scrape` | `fetch`, `fetch-romm` | Look up and fetch missing resources, primarily from ROMM |
 | `roms` | `zip`, `dedup`, `check-zips`, `playlists`, `curate`, `compare`, `check-dat` | Inspect and maintain ROM payload files |
 
-`inventory status` and `metadata status` read saved catalog observations.
-`metadata audit` inspects current local media/XML. `inventory report` is an alias
-for `inventory status`; `inventory details` is the original detailed ROM report.
+All inventory actions, parameters and usage are documented in [Inventory](INVENTORY.md).
+`metadata status` reads saved catalog observations; `metadata audit` inspects
+current local media/XML.
 
 ## Consolidation workflow
 
-Build the catalog once, then refresh observations as needed:
-
-```bash
-./romcurator inventory scan
-./romcurator inventory status --systems gba
-./romcurator inventory update --systems gba
-```
+Start with [Inventory: first catalog and later updates](INVENTORY.md#first-catalog-and-later-updates).
 
 Compare a device system folder with the master. This comparison uses filenames
 and sizes; it does not verify payload identity or account for layout routing:

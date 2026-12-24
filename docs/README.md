@@ -13,8 +13,7 @@ The guides below also cover individual compatibility tools.
 | --- | --- |
 | Find a command by task, compare incoming data or export a device selection | [Functional commands](CLI.md) |
 | Configure NAS paths, local overrides or credentials | [Configuration](CONFIGURATION.md) |
-| Build the master catalog and inspect ROMs, metadata, media references or hashes | [Master catalog](MASTER_CATALOG.md) · [Legacy reports](INVENTORY.md) |
-| Check folder mappings or discover systems | [Systems and discovery](SYSTEMS.md) |
+| Build the catalog, inspect reports, verify hashes, discover systems or check folder mappings | [Inventory](INVENTORY.md) |
 | Arrange the shared NAS library and media folders | [NAS layout catalog](NAS_LAYOUT.md) |
 | Choose games and systems for a device | [Device profiles](PROFILES.md) |
 | Preview a selection and build file lists | [Export manifests](EXPORTS.md) |

@@ -61,7 +61,7 @@ ROMM's server-side `config.yml` is a separate file; see [ROMM media setup](ROMM_
 Global arguments go **before** the subcommand:
 
 ```bash
-python3 romcurator.py --roms ./roms-test --database /tmp/curator-test.sqlite inventory
+python3 romcurator.py --roms ./roms-test --database /tmp/curator-test.sqlite metadata status
 python3 romcurator.py --config config.yaml --exports /tmp/curator-exports explain r36s
 ```
 
