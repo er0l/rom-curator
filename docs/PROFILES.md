@@ -118,3 +118,11 @@ and `plus4`, even when NAS folders are `msx1`, `msx2+` and `cplus4`. The target
 layout handles device names. Systems missing a verified route are reported and
 skipped during a whole-profile sync; an explicit unsupported scope is refused.
 See [layout differences](NAS_LAYOUT.md#batocera-and-unofficialos).
+
+## Device-to-NAS filename associations
+
+A profile can store reviewed per-ROM paths under
+`reconciliation.associations.gba`. These are incoming metadata associations,
+separate from system folder routes and export selection. Payload identity is
+still verified. See [reviewed filename associations](DEVICE_RECONCILIATION.md#reviewed-filename-associations)
+for the format and safety rules.

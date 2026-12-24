@@ -41,6 +41,33 @@ are not overwritten. Reports include full metadata candidates, conflicts,
 verified associations and content hashes; keep them private if play history is
 sensitive.
 
+## Reviewed filename associations
+
+When verified copies have different filenames, save an explicit association in
+the device profile. Paths are relative to each system folder: the key is the
+card ROM and the value is its NAS counterpart.
+
+```yaml
+reconciliation:
+  associations:
+    gba:
+      "Classic NES Series - Castlevania (USA, Europe).zip": "Classic NES Series - Castlevania (USA).zip"
+```
+
+The normal reconciliation command reads these settings automatically. It still
+compares the actual payload hashes and imports only missing NAS fields/media.
+NAS filenames, existing nonempty metadata and device files remain unchanged.
+Reports identify these matches with `association: profile`. No fuzzy title or
+region matching is introduced.
+
+Both sides must retain unique ownership. A target claimed by multiple card
+entries is excluded; an active association to a missing or duplicate NAS XML
+entry is refused. Paths cannot escape either system directory or traverse
+symlinks. Associations whose card entry is absent are listed as
+`inactive_associations`, allowing the profile to be used with smaller selections.
+The shipped Odroid profile includes the three reviewed Castlevania, Jonny Moseley
+and Sonic Genesis associations. Review new variants before adding more.
+
 ## Reusing verified payload hashes
 
 Successful ROM payload hashes persist between runs in

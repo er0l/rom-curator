@@ -108,3 +108,13 @@ selection:
   # year_to: 2005      # only include games released up to this year
   # min_rating: 60        # skip games with a real IGDB score below this (0 = unrated, always passes)
   # identified_only: true # skip games ROMM considers unidentified
+
+# Reviewed filename associations; reconciliation still verifies payload identity.
+reconciliation:
+  associations:
+    gba:
+      Classic NES Series - Castlevania (USA, Europe).zip: Classic NES Series - Castlevania
+        (USA).zip
+      Jonny Moseley Mad Trix (USA, Europe) (En,Fr,De,Es,It).zip: Jonny Moseley Mad
+        Trix (USA) (En,Fr,De,Es,It).zip
+      Sonic the Hedgehog - Genesis (USA).zip: Sonic The Hedgehog - Genesis (USA).zip

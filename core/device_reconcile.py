@@ -117,7 +117,8 @@ def equivalent_text(field: str, left: str, right: str) -> bool:
 
 
 def plan_gba(nas: Path, device: Path, aliases: list[str], *, progress=print,
-             payload_cache: PayloadHashCache | None = None) -> tuple[dict, ET.Element, ET.Element]:
+             payload_cache: PayloadHashCache | None = None,
+             associations: dict[str, str] | None = None) -> tuple[dict, ET.Element, ET.Element]:
     """Build an incoming-only plan without changing files or the inventory DB."""
     roots = [safe_path(device, alias) for alias in aliases if safe_path(device, alias).is_dir()]
     if len(roots) != 1:
@@ -166,6 +167,24 @@ def plan_gba(nas: Path, device: Path, aliases: list[str], *, progress=print,
     by_stem = {}
     for key, path in live.items():
         by_stem.setdefault((path.parent.relative_to(nas).as_posix(), path.stem), []).append(key)
+    if associations is None:
+        associations = {}
+    if not isinstance(associations, dict):
+        raise ValueError('Reconciliation associations must map device paths to NAS paths')
+    reviewed = {}
+    for source_key, target_key in associations.items():
+        if not isinstance(source_key, str) or not isinstance(target_key, str) or not source_key or not target_key:
+            raise ValueError('Reconciliation association paths must be nonempty strings')
+        source_key, target_key = path_key(source_key), path_key(target_key)
+        safe_path(source, source_key)
+        safe_path(nas, target_key)
+        if source_key in reviewed:
+            raise ValueError(f'Duplicate normalized association: {source_key}')
+        if source_key in device_entries and target_key not in live:
+            raise ValueError(f'Association target is not a unique live NAS ROM: {target_key}')
+        reviewed[source_key] = target_key
+    plan['associations'] = reviewed
+    plan['inactive_associations'] = [k for k in reviewed if k not in device_entries]
     # Unlisted and duplicate-XML ROMs also own media; never borrow their assets.
     stems.clear()
     for directory, subdirs, filenames in os.walk(nas, followlinks=False):
@@ -176,6 +195,8 @@ def plan_gba(nas: Path, device: Path, aliases: list[str], *, progress=print,
             if not path.is_symlink() and path.suffix.lower() in ('.zip', '.gba'):
                 stems[path.stem.casefold()] += 1
     def candidate_keys(key):
+        if key in reviewed:
+            return [reviewed[key]]
         return [key] if key in live else by_stem.get((Path(key).parent.as_posix(), Path(key).stem), [])
     claims = Counter(c[0] for key in device_entries if len(c := candidate_keys(key)) == 1)
     hash_cache = {}
@@ -214,7 +235,8 @@ def plan_gba(nas: Path, device: Path, aliases: list[str], *, progress=print,
                 continue
             target = nas_entries[target_key]
             match = {'game': key, 'nas_game': target_key, 'payload_sha256': source_hash,
-                     'source_signature': source_sig, 'target_signature': target_sig}
+                     'source_signature': source_sig, 'target_signature': target_sig,
+                     'association': 'profile' if key in reviewed else 'filename'}
             plan['matched'].append(match)
             for field in TEXT_FIELDS:
                 try:
@@ -350,6 +372,12 @@ def run_reconciliation(config: dict, name: str, systems: list[str] | None, *, de
     if name not in profiles:
         raise ValueError('Unknown device profile')
     profile = profiles[name]
+    reconciliation = profile.get('reconciliation') or {}
+    if not isinstance(reconciliation, dict):
+        raise ValueError('Profile reconciliation settings must be a mapping')
+    associations = reconciliation.get('associations') or {}
+    if not isinstance(associations, dict):
+        raise ValueError('Profile reconciliation.associations must be a mapping by system')
     errors = [issue.message for issue in validate_profile(profile, mappings, layouts) if issue.level == 'error']
     if errors:
         raise ValueError('; '.join(errors))
@@ -386,9 +414,13 @@ def run_reconciliation(config: dict, name: str, systems: list[str] | None, *, de
     print(f"Hash cache: {cache_path or 'disabled'}" + (' (forced rehash)' if rehash else ''), flush=True)
     with PayloadHashCache(cache_path, rehash=rehash) as payload_cache:
         plan, original, staged = plan_gba(nas, device, layouts[profile['target']].get('gba', []),
-                                          payload_cache=payload_cache)
+                                          payload_cache=payload_cache, associations=associations.get('gba'))
     stats = plan['hash_cache']
     print(f"Payload hashes: {stats['hits']} reused; {stats['hashed']} freshly calculated", flush=True)
+    if plan['associations']:
+        associated = sum(row['association'] == 'profile' for row in plan['matched'])
+        print(f"Reviewed filename associations: {associated} matched; "
+              f"{len(plan['inactive_associations'])} inactive", flush=True)
     plan['profile'] = name
     plan['status'] = 'preview'
     if output:

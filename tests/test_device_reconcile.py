@@ -93,6 +93,79 @@ class ReconciliationTests(unittest.TestCase):
         self.assertEqual(plan['counts']['fills'], 0)
         self.assertEqual(plan['conflicts'][0]['field'], 'ROM')
 
+    def renamed_nas_rom(self):
+        name = 'Different NAS name.zip'
+        (self.nas / self.name).rename(self.nas / name)
+        root = ET.fromstring(self.nas_xml)
+        root.find('game/path').text = './' + name
+        ET.ElementTree(root).write(self.nas / 'gamelist.xml')
+        return name
+
+    def test_reviewed_association_verifies_payload_and_preserves_nas_path(self):
+        name = self.renamed_nas_rom()
+        self.assertEqual(self.plan()[0]['counts']['matched'], 0)
+        before = self.snapshot(self.root)
+        plan, original, staged = plan_gba(self.nas, self.card.parent, ['gba'],
+                                         associations={self.name: name}, progress=lambda *a, **kw: None)
+        self.assertEqual(self.snapshot(self.root), before)
+        self.assertEqual(plan['counts']['matched'], 1)
+        self.assertEqual(plan['matched'][0]['association'], 'profile')
+        self.assertEqual(staged.findtext('game/path'), './' + name)
+        self.assertEqual(staged.findtext('game/name'), 'My title')
+        self.assertTrue(apply_plan(plan, original, staged))
+        again, _, _ = plan_gba(self.nas, self.card.parent, ['gba'],
+                               associations={self.name: name}, progress=lambda *a, **kw: None)
+        self.assertEqual(again['counts']['fills'], 0)
+        self.assertEqual(again['counts']['media'], 0)
+
+    def test_reviewed_association_cannot_bypass_payload_mismatch(self):
+        name = self.renamed_nas_rom()
+        with zipfile.ZipFile(self.nas / name, 'w') as archive:
+            archive.writestr('Different.gba', b'different game data')
+        plan, _, _ = plan_gba(self.nas, self.card.parent, ['gba'],
+                              associations={self.name: name}, progress=lambda *a, **kw: None)
+        self.assertEqual(plan['counts']['matched'], 0)
+        self.assertEqual(plan['counts']['fills'], 0)
+        self.assertEqual(plan['conflicts'][0]['field'], 'ROM')
+
+    def test_reviewed_association_ownership_collisions_are_excluded(self):
+        (self.card / 'Another.gba').write_bytes(b'identical ROM payload' * 100)
+        root = ET.fromstring(self.card_xml)
+        game = ET.SubElement(root, 'game')
+        ET.SubElement(game, 'path').text = './Another.gba'
+        ET.ElementTree(root).write(self.card / 'gamelist.xml')
+        plan, _, _ = plan_gba(self.nas, self.card.parent, ['gba'],
+                              associations={'Another.gba': self.name}, progress=lambda *a, **kw: None)
+        self.assertEqual(plan['counts']['matched'], 0)
+        self.assertEqual(plan['counts']['unmatched'], 2)
+
+    def test_association_validation_and_inactive_entries(self):
+        invalid = ([self.name], {self.name: '../escape.zip'}, {'../escape.zip': self.name},
+                   {self.name: 'missing.zip'}, {self.name: 2},
+                   {self.name: self.name, './' + self.name: self.name})
+        for mapping in invalid:
+            with self.subTest(mapping=mapping), self.assertRaises(ValueError):
+                plan_gba(self.nas, self.card.parent, ['gba'], associations=mapping,
+                         progress=lambda *a, **kw: None)
+        plan, _, _ = plan_gba(self.nas, self.card.parent, ['gba'],
+                              associations={'Not on this card.zip': 'Old name.zip'},
+                              progress=lambda *a, **kw: None)
+        self.assertEqual(plan['inactive_associations'], ['Not on this card.zip'])
+        self.assertEqual(plan['counts']['matched'], 1)
+
+    def test_workflow_loads_reviewed_profile_associations(self):
+        name = self.renamed_nas_rom()
+        path = Path(self.config['paths']['profiles']) / 'handheld.yaml'
+        profile = yaml.safe_load(path.read_text())
+        profile['reconciliation'] = {'associations': {'gba': {self.name: name}}}
+        path.write_text(yaml.safe_dump(profile))
+        report = self.root / 'association-report.json'
+        with redirect_stdout(io.StringIO()):
+            run_reconciliation(self.config, 'handheld', ['gba'], dest=str(self.card.parent), report=str(report))
+        result = json.loads(report.read_text())
+        self.assertEqual(result['counts']['matched'], 1)
+        self.assertEqual(result['matched'][0]['nas_game'], name)
+
     def test_formatting_differences_are_reported_separately_without_xml_changes(self):
         nas = ET.fromstring(self.nas_xml)
         device = ET.fromstring(self.card_xml)
