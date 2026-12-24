@@ -186,10 +186,11 @@ and which are advanced-only; not every specialist command has a guided form yet.
 The new device workflow uses its own temporary manifests and frontend adapter;
 legacy `build`/`rom-rsync` retain their existing media export limitations.
 
-## Bring GBA scraping back from a device
+## Bring scraping back from a device
 
-`device sync --systems gba --reconcile` previews incoming metadata/media using
-verified GBA payload identity. With `--execute`, it fills missing NAS values and
+`device sync --systems amigacd32 --reconcile` previews incoming metadata/media
+using verified ROM identity. Select several systems with a comma-separated list,
+or omit `--systems` for all present profile systems. With `--execute`, it fills missing NAS values and
 saves a report. This bootstrap mode does not write to the device, import ROMs,
 establish a sync baseline or infer deletions. See [the reconciliation guide](DEVICE_RECONCILIATION.md)
 for commands, duplicate handling and current limits. The guided device menu

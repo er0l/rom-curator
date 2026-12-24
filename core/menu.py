@@ -52,12 +52,12 @@ def run_menu(config: dict) -> int:
                 name = input("Device profile (blank to cancel): ").strip()
                 if not name:
                     continue
-                operation = input("Operation: 1 update device, 2 import GBA metadata/media, 3 review GBA decisions [1]: ").strip() or "1"
+                operation = input("Operation: 1 update device, 2 import metadata/media from device, 3 review GBA decisions [1]: ").strip() or "1"
                 if operation not in ('1', '2', '3'):
                     print('Choose a displayed operation.')
                     continue
                 reconcile = operation == '2'
-                options = {"systems": ["gba"] if operation in ('2', '3') else _systems(input("Systems [all present profile systems]: "))}
+                options = {"systems": ["gba"] if operation == '3' else _systems(input("Systems [all present profile systems]: "))}
                 options["dest"] = input("ROM destination [saved profile destination]: ").strip() or None
                 if operation == '3':
                     from core.device_review import run_review

@@ -2,27 +2,66 @@
 
 [Documentation index](README.md) · [Device transfer](DEVICE_SYNC.md) · [Everyday workflows](WORKFLOWS.md)
 
-The first reconciliation delivery supports **GBA bootstrap imports from a local
-mounted card**. It fills missing NAS metadata and media while preserving the
-card. It does not implement the full bidirectional workflow yet.
+Incoming reconciliation supports **all configured profile systems on a local
+mounted card**. It fills missing NAS metadata and media and links local NAS assets
+before copying new ones. It preserves the card, existing NAS values and ROMs.
+Full bidirectional synchronization remains separate work.
 
-## Preview GBA
+## Preview a system
 
 Run on the machine where the card is mounted and the NAS ROM root is accessible.
-The profile must include canonical `gba` and select the correct device layout.
+The selected canonical systems must be included in the device profile and mapped
+to the correct device layout. Both sides need an existing `gamelist.xml`.
 
 ```bash
-./romcurator device sync odroidgosuper --systems gba \
+./romcurator device sync odroidgosuper --systems amigacd32 \
   --dest /run/media/erol/STORAGE/games-internal/roms --reconcile
 ```
 
+Select several systems with `--systems amigacd32,snes,gba`. Omit `--systems` to
+check all profile systems. In that default scope, absent folders, unmapped device
+folders and missing gamelists are skipped and listed under `skipped_systems`.
+Explicitly selecting an unavailable system fails with its reason. Malformed XML
+and unsafe paths stop planning before any import starts; missing gamelists are
+never created implicitly. Generate the NAS gamelist separately if needed.
+
 This mode does not scan/update the inventory database, contact ROMM, copy ROMs,
 write device files or infer deletions. It can read a card exposed read-only to the
-process. Each matched ROM's uncompressed GBA payload is SHA-256 compared on both
-sides, using cached digests for unchanged files when available. ZIP compression and internal member filenames may differ; the archive must
-contain exactly one `.gba` member, up to 64 MiB. Raw `.gba` and ZIP representations
-can match by an otherwise exact relative filename stem. Parsed display titles
-and regional tags are not used for fuzzy association.
+process. Games associate by a unique exact relative path, then by an exact
+relative filename stem. Display titles and regional tags are not used for fuzzy
+matching. Every associated game must pass content verification before its text
+or media is considered:
+
+- **GBA:** retain the existing uncompressed payload comparison. ZIPs must contain
+  exactly one `.gba` member up to 64 MiB. Raw `.gba` and ZIP representations can
+  match even when ZIP compression and internal member filenames differ.
+- **Other ROM files:** stream SHA-256 over the complete file, with no 64 MiB ROM
+  limit. This covers LHA, CHD, ISO, cartridge files and other regular formats.
+  Different container encodings, compression, headers or formats are conservatively
+  treated as different ROMs, even if they might represent the same game. Generic
+  archives are compared as files, not decompressed or checked for internal damage.
+- **Disc sets:** CUE, GDI, M3U/M3U8 and CCD entries include their referenced local
+  files in the identity. Missing, unparseable, external or escaping references
+  are reported as ROM errors. Absolute disc references are refused. This is
+  content identity, not a guarantee of emulator compatibility or a health check.
+- **Folder-based systems:** when the system mapping has `folder_based: true`, XML
+  game paths can name directories. All files, including nested files and hidden
+  files, participate in the identity. Descriptor dependencies outside the game
+  directory must remain inside the system root and are included too. Scraped or
+  personal files stored inside the game directory can therefore make the copies
+  differ; they are not silently excluded. Symlinks are refused. Directory entries
+  are limited to 100,000 files/components; descriptors to 4 MiB.
+
+Standalone script/shortcut launchers (`.sh`, `.bat`, `.cmd`, `.desktop`, `.lnk`,
+`.scummvm`, `.svm`) cannot prove the identity of their external game data. They
+are reported for review; a complete game-directory entry can be verified for a
+folder-based system. Launchers are never executed.
+
+When several aliases of one system exist, their gamelists are inspected together.
+Competing claims on one NAS game stay unmatched. For profile associations and
+field exclusions in that case, source paths include the alias relative to the
+card ROM root, as shown in the report; with one alias, paths remain relative to
+that system folder.
 
 The first hash pass can take time over a network mount. Progress appears periodically while game entries are checked. The preview examines existing live NAS XML entries; it does not
 add unlisted NAS ROMs or import unmatched ROMs from the device.
@@ -30,9 +69,9 @@ add unlisted NAS ROMs or import unmatched ROMs from the device.
 To retain a detailed JSON review, choose a new report path outside both ROM roots:
 
 ```bash
-./romcurator device sync odroidgosuper --systems gba \
+./romcurator device sync odroidgosuper --systems amigacd32 \
   --dest /run/media/erol/STORAGE/games-internal/roms --reconcile \
-  --reconcile-report /tmp/gba-review.json
+  --reconcile-report /tmp/amigacd32-review.json
 ```
 
 Preview writes the local payload hash cache and, if requested, a review report.
@@ -44,7 +83,8 @@ sensitive.
 ## Reviewed filename associations
 
 When verified copies have different filenames, save an explicit association in
-the device profile. Paths are relative to each system folder: the key is the
+the device profile. Settings are keyed by canonical system. With one device alias, paths are relative
+to each system folder: the key is the
 card ROM and the value is its NAS counterpart.
 
 ```yaml
@@ -97,7 +137,9 @@ first run after upgrading still performs a full read.
 Reuse requires the same absolute file path, filesystem device ID, inode, size,
 modification time and change time, plus the current payload-format version.
 Changes or replacements trigger fresh hashing. Only successful, stable reads are
-cached; damaged archives are retried and reported on later runs. Entries commit
+cached; failed reads are retried and reported on later runs. Generic file hashes
+use a separate cache version from GBA payload hashes. Directory and descriptor
+dependency lists are rebuilt each run; their individual file hashes are reused. Entries commit
 as each file is verified, so completed hashes survive an interrupted preview.
 The console prints reused and freshly calculated **file** counts, and the review
 report includes a `hash_cache` summary. Metadata/media checks still run normally.
@@ -105,7 +147,7 @@ report includes a `hash_cache` summary. Metadata/media checks still run normally
 To force full payload reads and refresh the cache:
 
 ```bash
-./romcurator device sync odroidgosuper --systems gba \
+./romcurator device sync odroidgosuper --systems amigacd32 \
   --dest /run/media/erol/STORAGE/games-internal/roms --reconcile --rehash
 ```
 
@@ -125,7 +167,7 @@ import.
 ## Apply missing NAS values
 
 ```bash
-./romcurator device sync odroidgosuper --systems gba \
+./romcurator device sync odroidgosuper --systems amigacd32 \
   --dest /run/media/erol/STORAGE/games-internal/roms --reconcile --execute
 ```
 
@@ -151,10 +193,19 @@ custom fields, missing-ROM entries and unrelated XML are preserved. Concurrent
 XML/ROM changes stop the import; source media is hashed again while copying.
 
 A saved execution report is created in `paths.reports` by default. Its `status`
-indicates `complete`, `failed` or an interrupted operation still marked `preview`.
+indicates `complete`, `failed`, `preview`, or an interrupted operation marked `applying`.
 `counts` describes the proposed actions; a completed report confirms they were
 applied, while a failed report must be checked for partial media publication.
 Re-running a successful import proposes no duplicate fills or copies.
+
+A single-system report keeps its detailed arrays at the top level. A multi-system
+report has `mode: library-bootstrap-import`, a `systems` array containing those
+per-system reports, aggregate `counts`, and a `skipped_systems` list. Each system
+records its own status, XML changes and published media. All systems are planned
+and revalidated before the first write. Execution is sequential and journals each
+completed system; a later failure does not roll back earlier successful imports.
+GBA-only reports keep their existing mode for the separate GBA review workflow.
+Use `--systems gba` when preparing a report for that workflow.
 
 Media is published before XML. If an error happens after some media copies, the
 report lists `published_media`; those files may be unlinked until a retry. The
@@ -171,7 +222,7 @@ sizes are flagged as conflicts; equal-size existing assets are not content-hashe
 in this missing-only import. Full media replacement/quality comparison is deferred
 to a later delivery. Equal size does not imply identical content.
 
-Unreadable or damaged ROM archives are skipped before any metadata or media is
+Unreadable ROMs, unverified dependencies, and damaged GBA payload archives are skipped before any metadata or media is
 proposed for that game. The console prints the affected file, and the JSON report
 records a `ROM` error with both file paths. Other games continue to be checked.
 The archive is left untouched; repair or replace it separately, then rerun the
@@ -184,10 +235,11 @@ paths until they are resolved.
 ## Guided menu and next deliveries
 
 Run `./romcurator`, choose **Prepare or update a device**, select the profile and
-choose **Import GBA metadata/media**. The menu previews before its normal explicit
+choose **Import metadata/media from device**, then select systems or leave the
+system prompt blank for all present profile systems. The menu previews before its normal explicit
 execution confirmation. Outgoing export remains a separate operation.
 
-For missing card ROMs, [device review](DEVICE_REVIEW.md) now supports UUID-bound
+For missing GBA card ROMs, [device review](DEVICE_REVIEW.md) now supports UUID-bound
 individual restores, keep-off decisions and variant acknowledgement. It records
 reviewed-item receipts.
 
@@ -195,5 +247,7 @@ Full bidirectional sync still needs complete acknowledged baselines, nonempty
 field-conflict choices, ROM additions, preservation of variants during outbound
 updates, confirmed NAS recycling and undo. This bootstrap import
 creates a provenance report, **not** a successful-sync baseline. Do not infer past
-deletions from current NAS/card differences. Other systems and SSH device sources
-are not supported by this first delivery.
+deletions from current NAS/card differences. SSH device sources and separate ES-DE
+gamelist/downloaded-media roots are not supported by this incoming mode; it reads
+media linked from system-local gamelists. Individual ROM restore/exclusion review
+remains GBA-only.

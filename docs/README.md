@@ -43,5 +43,5 @@ device destinations are examples; configure yours before executing a workflow.
 
 - [Review missing GBA games](DEVICE_REVIEW.md): individual restore/keep-off choices,
   UUID-bound decisions and variant review.
-- [Import GBA device metadata/media](DEVICE_RECONCILIATION.md): incoming bootstrap
+- [Import device metadata/media](DEVICE_RECONCILIATION.md): incoming bootstrap
   reconciliation, saved reports, duplicate handling and bidirectional-sync limits.

@@ -1,4 +1,4 @@
-"""GBA bootstrap reconciliation: verified incoming metadata/media, no removals.
+"""Incoming system reconciliation: verified missing metadata/media, no removals.
 
 The first delivery deliberately imports missing NAS values only. It does not
 establish an acknowledged sync baseline or overwrite device frontend files.
@@ -26,6 +26,7 @@ from core.gamelist import write_gamelist
 from core.media import MEDIA_FOLDERS, MediaIndex, MediaState, inspect_media, path_key, read_gamelist, safe_path, valid_media
 from core.media_download import detect_format
 from core.payload_cache import PayloadHashCache, default_cache_path
+from core.rom_identity import game_digest, observation
 
 TEXT_FIELDS = ('name', 'desc', 'developer', 'publisher', 'genre', 'releasedate', 'rating', 'players')
 MEDIA_FIELDS = ('image', 'thumbnail', 'marquee', 'video', 'manual', 'screenshot', 'fanart')
@@ -116,21 +117,27 @@ def equivalent_text(field: str, left: str, right: str) -> bool:
     return ' '.join(left.split()) == ' '.join(right.split())
 
 
-def plan_gba(nas: Path, device: Path, aliases: list[str], *, progress=print,
-             payload_cache: PayloadHashCache | None = None,
-             associations: dict[str, str] | None = None,
-             skip_fields: dict[str, list[str]] | None = None) -> tuple[dict, ET.Element, ET.Element]:
+def plan_system(nas: Path, device: Path, aliases: list[str], *, system: str,
+                folder_based: bool = False, progress=print,
+                payload_cache: PayloadHashCache | None = None,
+                associations: dict[str, str] | None = None,
+                skip_fields: dict[str, list[str]] | None = None) -> tuple[dict, ET.Element, ET.Element]:
     """Build an incoming-only plan without changing files or the inventory DB."""
-    roots = [safe_path(device, alias) for alias in aliases if safe_path(device, alias).is_dir()]
-    if len(roots) != 1:
-        raise ValueError('Exactly one existing GBA device alias must be selected')
-    source = roots[0]
+    roots = list(dict.fromkeys(safe_path(device, alias) for alias in aliases if safe_path(device, alias).is_dir()))
+    if not roots:
+        raise ValueError(f'{system}: no mapped device folder is present')
+    # Keep legacy single-folder reports compatible with saved GBA reviews.
+    source = roots[0] if len(roots) == 1 else device
     nas_xml = safe_path(nas, 'gamelist.xml')
-    device_xml = safe_path(source, 'gamelist.xml')
-    if not nas_xml.is_file() or not device_xml.is_file():
-        raise ValueError('Both GBA folders must have an existing gamelist.xml')
-    xml_digests = [digest(nas_xml), digest(device_xml)]
-    original = read_gamelist(nas_xml)
+    device_xmls = [safe_path(root, 'gamelist.xml') for root in roots]
+    if not nas_xml.is_file() or any(not xml.is_file() for xml in device_xmls):
+        raise ValueError(f'{system}: NAS and each selected device folder must have an existing gamelist.xml')
+    xml_digests = [digest(nas_xml), *(digest(xml) for xml in device_xmls)]
+    try:
+        original = read_gamelist(nas_xml)
+        device_lists = [read_gamelist(xml) for xml in device_xmls]
+    except ET.ParseError as exc:
+        raise ValueError(f'{system}: malformed gamelist XML: {exc}') from exc
     staged = deepcopy(original)
     nas_groups = {}
     for game in staged.findall('game'):
@@ -138,20 +145,24 @@ def plan_gba(nas: Path, device: Path, aliases: list[str], *, progress=print,
         if value:
             nas_groups.setdefault(path_key(value, nas), []).append(game)
     nas_entries = {key: games[0] for key, games in nas_groups.items() if len(games) == 1}
-    device_root = read_gamelist(device_xml)
-    # Validate duplicate ownership after translating absolute device paths.
-    device_entries = {}
-    for game in device_root.findall('game'):
-        value = game.findtext('path')
-        if not value:
-            continue
-        rom = device_path(source, value, source.name)
-        key = rom.relative_to(source).as_posix()
-        if key in device_entries:
-            raise ValueError(f'Duplicate device game path: {value}')
-        device_entries[key] = game
-    plan = {'version': 1, 'mode': 'gba-bootstrap-import', 'created_at': datetime.now(timezone.utc).isoformat(),
+    # Multiple aliases are compared together; competing claims stay unmatched.
+    device_entries, entry_roots, local_keys = {}, {}, {}
+    for entry_root, device_root in zip(roots, device_lists):
+        for game in device_root.findall('game'):
+            value = game.findtext('path')
+            if not value:
+                continue
+            rom = device_path(entry_root, value, entry_root.relative_to(device).as_posix())
+            key = rom.relative_to(source).as_posix()
+            if key in device_entries:
+                raise ValueError(f'Duplicate device game path: {value}')
+            device_entries[key] = game
+            entry_roots[key] = entry_root
+            local_keys[key] = rom.relative_to(entry_root).as_posix()
+    plan = {'version': 1, 'mode': 'gba-bootstrap-import' if system == 'gba' and len(roots) == 1 else 'system-bootstrap-import', 'system': system, 'created_at': datetime.now(timezone.utc).isoformat(),
             'nas_root': str(nas), 'device_root': str(source), 'xml_digests': xml_digests,
+            'device_gamelists': [str(xml.relative_to(source)) for xml in device_xmls],
+            'identity': 'gba-payload-sha256-v1' if system == 'gba' else 'rom-file-or-tree-sha256-v1',
             'matched': [], 'fills': [], 'media': [], 'conflicts': [], 'unmatched': [],
             'personal': [], 'retained_media': [], 'formatting_equivalent': [], 'skipped_fields': [],
             'errors': [], 'counts': {}}
@@ -172,16 +183,26 @@ def plan_gba(nas: Path, device: Path, aliases: list[str], *, progress=print,
         if len(games) > 1:
             plan['conflicts'].append({'game': key, 'field': 'NAS XML', 'reason': 'duplicate NAS entries preserved; association excluded'})
     index = MediaIndex(nas)
+    def game_stem(path):
+        return path.name if path.is_dir() else path.stem
+
+    def is_game(path):
+        relative = path.relative_to(nas)
+        if not relative.parts or any(p in MEDIA_FOLDERS or p.startswith('.') for p in relative.parts):
+            return False
+        if system == 'gba':
+            return path.is_file() and path.suffix.lower() in ('.zip', '.gba')
+        return path.is_file() or (folder_based and path.is_dir())
     live = {}
     stems = Counter()
     for key in nas_entries:
         path = safe_path(nas, key)
-        if path.is_file() and path.suffix.lower() in ('.zip', '.gba') and not any(p in MEDIA_FOLDERS for p in path.relative_to(nas).parts[:-1]):
+        if is_game(path):
             live[key] = path
-            stems[path.stem.casefold()] += 1
+            stems[game_stem(path).casefold()] += 1
     by_stem = {}
     for key, path in live.items():
-        by_stem.setdefault((path.parent.relative_to(nas).as_posix(), path.stem), []).append(key)
+        by_stem.setdefault((path.parent.relative_to(nas).as_posix(), game_stem(path)), []).append(key)
     if associations is None:
         associations = {}
     if not isinstance(associations, dict):
@@ -202,28 +223,42 @@ def plan_gba(nas: Path, device: Path, aliases: list[str], *, progress=print,
     plan['inactive_associations'] = [k for k in reviewed if k not in device_entries]
     # Unlisted and duplicate-XML ROMs also own media; never borrow their assets.
     stems.clear()
+    game_directories = {safe_path(nas, key) for key in nas_groups if safe_path(nas, key).is_dir()}
     for directory, subdirs, filenames in os.walk(nas, followlinks=False):
         subdirs[:] = [s for s in subdirs if s not in MEDIA_FOLDERS and not s.startswith('.')
                       and not (Path(directory) / s).is_symlink()]
+        if folder_based:
+            for name in subdirs:
+                stems[name.casefold()] += 1
+            # Payload files within an XML directory game belong to that game,
+            # rather than competing with it for media of the same stem.
+            subdirs[:] = [name for name in subdirs if Path(directory) / name not in game_directories]
         for filename in filenames:
             path = Path(directory) / filename
-            if not path.is_symlink() and path.suffix.lower() in ('.zip', '.gba'):
+            if not path.is_symlink() and (system != 'gba' or path.suffix.lower() in ('.zip', '.gba')):
                 stems[path.stem.casefold()] += 1
     def candidate_keys(key):
         if key in reviewed:
             return [reviewed[key]]
-        return [key] if key in live else by_stem.get((Path(key).parent.as_posix(), Path(key).stem), [])
+        local = local_keys[key]
+        stem = game_stem(safe_path(source, key))
+        return [local] if local in live else by_stem.get((Path(local).parent.as_posix(), stem), [])
     claims = Counter(c[0] for key in device_entries if len(c := candidate_keys(key)) == 1)
     hash_cache = {}
-    def payload_digest(path: Path) -> str:
-        return payload_cache.digest(path, rom_digest) if payload_cache else rom_digest(path)
+    def payload_digest(path: Path, root: Path) -> str:
+        if system == 'gba':
+            return payload_cache.digest(path, rom_digest) if payload_cache else rom_digest(path)
+        return game_digest(path, root, cache=payload_cache, progress=progress)
+    def observed(path: Path, root: Path):
+        return signature(path) if system == 'gba' else observation(path, root)
     last_update = monotonic()
     for number, (key, game) in enumerate(device_entries.items(), 1):
         if number == 1 or number % 25 == 0 or monotonic() - last_update >= 3:
-            progress(f'GBA: verifying ROM payloads {number}/{len(device_entries)}', flush=True)
+            progress(f'{system}: verifying ROM payloads {number}/{len(device_entries)}', flush=True)
             last_update = monotonic()
-        source_rom = device_path(source, key, source.name)
-        if not source_rom.is_file():
+        entry_root = entry_roots[key]
+        source_rom = safe_path(source, key)
+        if not (source_rom.is_file() or (folder_based and source_rom.is_dir())):
             plan['unmatched'].append({'game': key, 'reason': 'device ROM missing; no deletion inferred'})
             continue
         candidates = candidate_keys(key)
@@ -232,12 +267,13 @@ def plan_gba(nas: Path, device: Path, aliases: list[str], *, progress=print,
             continue
         target_key = candidates[0]
         target_rom = live[target_key]
+        target_stem = game_stem(target_rom)
         try:
             try:
-                source_sig, target_sig = signature(source_rom), signature(target_rom)
-                source_hash = payload_digest(source_rom)
+                source_sig, target_sig = observed(source_rom, entry_root), observed(target_rom, nas)
+                source_hash = payload_digest(source_rom, entry_root)
                 if target_key not in hash_cache:
-                    hash_cache[target_key] = payload_digest(target_rom)
+                    hash_cache[target_key] = payload_digest(target_rom, nas)
             except (ValueError, OSError) as exc:
                 # Identity is unverified: skip before staging any of this game's data.
                 plan['errors'].append({'game': key, 'field': 'ROM', 'reason': str(exc),
@@ -246,11 +282,12 @@ def plan_gba(nas: Path, device: Path, aliases: list[str], *, progress=print,
                 continue
             target_hash = hash_cache[target_key]
             if source_hash != target_hash:
-                plan['conflicts'].append({'game': key, 'field': 'ROM', 'reason': 'GBA payload differs; metadata not imported'})
+                plan['conflicts'].append({'game': key, 'field': 'ROM', 'reason': 'ROM identity differs; metadata not imported'})
                 continue
             target = nas_entries[target_key]
             match = {'game': key, 'nas_game': target_key, 'payload_sha256': source_hash,
                      'source_signature': source_sig, 'target_signature': target_sig,
+                     'source_system_root': str(entry_root.relative_to(source)),
                      'association': 'profile' if key in reviewed else 'filename'}
             plan['matched'].append(match)
             for field in TEXT_FIELDS:
@@ -283,15 +320,15 @@ def plan_gba(nas: Path, device: Path, aliases: list[str], *, progress=print,
                 value = (game.findtext(field) or '').strip()
                 if not value:
                     continue
-                asset = device_path(source, value, source.name)
+                asset = device_path(entry_root, value, entry_root.relative_to(device).as_posix())
                 if not asset.is_file() or not valid_media(asset, field):
                     plan['errors'].append({'game': key, 'field': field, 'reason': 'missing/invalid device media'})
                     continue
-                state = inspect_media(index, target_rom.stem, target_rom.stem, field,
+                state = inspect_media(index, target_stem, target_stem, field,
                                       parent='' if target_rom.parent == nas else target_rom.parent.relative_to(nas).as_posix(),
                                       existing=target.findtext(field), allow_title=False,
-                                      allow_recursive=stems[target_rom.stem.casefold()] == 1)
-                if stems[target_rom.stem.casefold()] > 1 and not target.findtext(field):
+                                      allow_recursive=stems[target_stem.casefold()] == 1)
+                if stems[target_stem.casefold()] > 1 and not target.findtext(field):
                     state = MediaState('ambiguous')
                 if state.status in ('invalid', 'ambiguous'):
                     plan['conflicts'].append({'game': key, 'field': field, 'reason': f'{state.status} NAS media retained'})
@@ -316,7 +353,7 @@ def plan_gba(nas: Path, device: Path, aliases: list[str], *, progress=print,
                     with asset.open('rb') as handle:
                         extension = detect_format(handle.read(512), field)
                     folder = 'videos' if field == 'video' else 'manuals' if field == 'manual' else 'images'
-                    relative = (Path(folder) / target_rom.parent.relative_to(nas) / (target_rom.stem + '-' + field + extension)).as_posix()
+                    relative = (Path(folder) / target_rom.parent.relative_to(nas) / (target_stem + '-' + field + extension)).as_posix()
                     destination = safe_path(nas, relative)
                     # Never replace a file, including a concurrent/invalid existing destination.
                     if destination.exists():
@@ -334,7 +371,7 @@ def plan_gba(nas: Path, device: Path, aliases: list[str], *, progress=print,
         except (ValueError, OSError, zipfile.BadZipFile, RuntimeError) as exc:
             # A partially planned game must not be applied after a validation error.
             raise ValueError(f'Cannot safely reconcile {key}: {exc}') from exc
-    if xml_digests != [digest(nas_xml), digest(device_xml)]:
+    if xml_digests != [digest(nas_xml), *(digest(xml) for xml in device_xmls)]:
         raise ValueError('Gamelist changed during inspection; rerun the preview')
     plan['counts'] = {key: len(plan[key]) for key in ('matched', 'fills', 'media', 'conflicts', 'unmatched', 'personal', 'retained_media', 'formatting_equivalent', 'skipped_fields', 'errors')}
     if payload_cache:
@@ -342,19 +379,41 @@ def plan_gba(nas: Path, device: Path, aliases: list[str], *, progress=print,
     return plan, original, staged
 
 
-def apply_plan(plan: dict, original: ET.Element, staged: ET.Element) -> bool:
-    """Revalidate observations, publish media without clobbering, then save XML."""
+def plan_gba(nas: Path, device: Path, aliases: list[str], **kwargs):
+    """Compatibility wrapper for saved GBA workflows and payload verification."""
+    return plan_system(nas, device, aliases, system='gba', **kwargs)
+
+
+def _xml_digests(plan: dict) -> list[str]:
     nas, source = Path(plan['nas_root']), Path(plan['device_root'])
-    if plan['xml_digests'] != [digest(safe_path(nas, 'gamelist.xml')), digest(safe_path(source, 'gamelist.xml'))]:
+    return [digest(safe_path(nas, 'gamelist.xml')),
+            *(digest(safe_path(source, value)) for value in plan.get('device_gamelists', ['gamelist.xml']))]
+
+
+def _rom_observation(plan: dict, path: Path, root: Path):
+    return signature(path) if plan.get('identity', 'gba-payload-sha256-v1') == 'gba-payload-sha256-v1' else observation(path, root)
+
+
+def validate_plan(plan: dict) -> None:
+    """Revalidate XML, complete ROM observations, and incoming media."""
+    nas, source = Path(plan['nas_root']), Path(plan['device_root'])
+    if plan['xml_digests'] != _xml_digests(plan):
         raise ValueError('Gamelist changed after planning; no import performed')
     for row in plan['matched']:
-        if row['source_signature'] != signature(safe_path(source, row['game'])) or row['target_signature'] != signature(safe_path(nas, row['nas_game'])):
+        source_root = safe_path(source, row.get('source_system_root', '.'))
+        if row['source_signature'] != _rom_observation(plan, safe_path(source, row['game']), source_root) or row['target_signature'] != _rom_observation(plan, safe_path(nas, row['nas_game']), nas):
             raise ValueError('ROM changed after identity verification; no import performed')
     for row in plan['media']:
         if row['action'] == 'copy':
             path = safe_path(source, row['source'])
             if signature(path) != row['signature'] or digest(path) != row['sha256']:
                 raise ValueError('Source media changed after planning; no import performed')
+
+
+def apply_plan(plan: dict, original: ET.Element, staged: ET.Element) -> bool:
+    """Revalidate observations, publish media without clobbering, then save XML."""
+    validate_plan(plan)
+    nas, source = Path(plan['nas_root']), Path(plan['device_root'])
     plan['published_media'] = []
     for row in plan['media']:
         destination = safe_path(nas, row['path'])
@@ -405,10 +464,13 @@ def run_reconciliation(config: dict, name: str, systems: list[str] | None, *, de
     errors = [issue.message for issue in validate_profile(profile, mappings, layouts) if issue.level == 'error']
     if errors:
         raise ValueError('; '.join(errors))
-    if systems != ['gba']:
-        raise ValueError('Bootstrap reconciliation currently requires --systems gba')
-    if 'gba' not in selected_systems(profile, mappings):
-        raise ValueError('GBA must be included and not excluded in the device profile')
+    available = selected_systems(profile, mappings)
+    selected = list(dict.fromkeys(systems if systems is not None else available))
+    if not selected:
+        raise ValueError('No systems selected for incoming reconciliation')
+    invalid = [system for system in selected if system not in available]
+    if invalid:
+        raise ValueError('Systems must be included and not excluded in the device profile: ' + ', '.join(invalid))
     value = dest or (profile.get('rsync') or {}).get('dest')
     if not value or ':' in value:
         raise ValueError('Bootstrap reconciliation requires a local mounted device ROM root via --dest')
@@ -420,8 +482,7 @@ def run_reconciliation(config: dict, name: str, systems: list[str] | None, *, de
         raise ValueError('Device or NAS ROM root is unavailable')
     if device.is_relative_to(root) or root.is_relative_to(device):
         raise ValueError('Device and NAS roots must be separate')
-    nas = safe_path(root, str(mappings['gba']['nas']))
-    print('GBA bootstrap reconciliation: ' + ('EXECUTE' if execute else 'PREVIEW'), flush=True)
+    print('Incoming reconciliation: ' + ('EXECUTE' if execute else 'PREVIEW'), flush=True)
     print('Incoming missing metadata/media only. Device writes and deletion inference are disabled.', flush=True)
     output = Path(report).expanduser().absolute() if report else None
     if output and (output.resolve().is_relative_to(root.resolve()) or output.resolve().is_relative_to(device.resolve())):
@@ -436,49 +497,98 @@ def run_reconciliation(config: dict, name: str, systems: list[str] | None, *, de
         if cache_path.resolve().is_relative_to(root.resolve()) or cache_path.resolve().is_relative_to(device.resolve()):
             raise ValueError('Payload hash cache must be outside NAS/device ROM roots')
     print(f"Hash cache: {cache_path or 'disabled'}" + (' (forced rehash)' if rehash else ''), flush=True)
+    jobs, skipped = [], []
     with PayloadHashCache(cache_path, rehash=rehash) as payload_cache:
-        plan, original, staged = plan_gba(nas, device, layouts[profile['target']].get('gba', []),
-                                          payload_cache=payload_cache, associations=associations.get('gba'),
-                                          skip_fields=skip_fields.get('gba'))
-    stats = plan['hash_cache']
+        for system in selected:
+            nas = safe_path(root, str(mappings[system]['nas']))
+            aliases = layouts[profile['target']].get(system, [])
+            present = [alias for alias in aliases if safe_path(device, alias).is_dir()]
+            reason = ('NAS folder unavailable' if not nas.is_dir() else
+                      'no mapped device folder present' if not present else
+                      'NAS gamelist.xml unavailable' if not safe_path(nas, 'gamelist.xml').is_file() else
+                      'device gamelist.xml unavailable' if any(not safe_path(device, alias + '/gamelist.xml').is_file() for alias in present) else None)
+            if reason:
+                if systems is not None:
+                    raise ValueError(f'{system}: {reason}')
+                skipped.append({'system': system, 'reason': reason})
+                print(f'{system}: skipped; {reason}', flush=True)
+                continue
+            print(f'{system}: checking local ROM identity and incoming metadata/media...', flush=True)
+            item, original, staged = plan_system(
+                nas, device, aliases, system=system,
+                folder_based=bool(mappings[system].get('folder_based')),
+                payload_cache=payload_cache, associations=associations.get(system),
+                skip_fields=skip_fields.get(system))
+            item.update(profile=name, status='preview')
+            jobs.append((item, original, staged))
+        stats = payload_cache.summary()
     print(f"Payload hashes: {stats['hits']} reused; {stats['hashed']} freshly calculated", flush=True)
-    if plan['associations']:
-        associated = sum(row['association'] == 'profile' for row in plan['matched'])
-        print(f"Reviewed filename associations: {associated} matched; "
-              f"{len(plan['inactive_associations'])} inactive", flush=True)
-    plan['profile'] = name
-    plan['status'] = 'preview'
+    if len(jobs) == 1:
+        plan = jobs[0][0]
+        plan['skipped_systems'] = skipped
+    else:
+        totals = Counter()
+        for item, _, _ in jobs:
+            totals.update(item['counts'])
+        plan = {'version': 1, 'mode': 'library-bootstrap-import', 'profile': name,
+                'created_at': datetime.now(timezone.utc).isoformat(),
+                'nas_root': str(root), 'device_root': str(device),
+                'systems': [item for item, _, _ in jobs], 'skipped_systems': skipped,
+                'counts': dict(totals), 'status': 'preview'}
+    plan['hash_cache'] = stats
     if output:
         output.parent.mkdir(parents=True, exist_ok=True)
         fd = os.open(output, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(fd, 'w') as handle:
             json.dump(plan, handle, indent=2)
+
+    def save_report():
+        if not output:
+            return
+        fd, temporary = tempfile.mkstemp(prefix='.reconcile-report-', dir=output.parent)
+        try:
+            with os.fdopen(fd, 'w') as handle:
+                json.dump(plan, handle, indent=2)
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(temporary, output)
+        finally:
+            Path(temporary).unlink(missing_ok=True)
+
     try:
         if execute:
+            # Validate every system before the first write; individual systems
+            # are rechecked again at publication and journaled independently.
+            for item, _, _ in jobs:
+                validate_plan(item)
             plan['status'] = 'applying'
-            plan['xml_changed'] = apply_plan(plan, original, staged)
+            save_report()
+            for item, original, staged in jobs:
+                print(f"{item['system']}: importing missing NAS values...", flush=True)
+                item['status'] = 'applying'
+                save_report()
+                try:
+                    item['xml_changed'] = apply_plan(item, original, staged)
+                    item['status'] = 'complete'
+                except Exception as exc:
+                    item['status'] = 'failed'
+                    item['failure'] = str(exc)
+                    raise
+                save_report()
             plan['status'] = 'complete'
     except Exception as exc:
         plan['status'] = 'failed'
         plan['failure'] = str(exc)
         raise
     finally:
+        save_report()
         if output:
-            fd, temporary = tempfile.mkstemp(prefix='.reconcile-report-', dir=output.parent)
-            try:
-                with os.fdopen(fd, 'w') as handle:
-                    json.dump(plan, handle, indent=2)
-                    handle.flush()
-                    os.fsync(handle.fileno())
-                os.replace(temporary, output)
-            finally:
-                Path(temporary).unlink(missing_ok=True)
             print(f'Saved reconciliation report: {output}', flush=True)
-    print('GBA: ' + ', '.join(f'{k}={v}' for k, v in plan['counts'].items()), flush=True)
-    fields = Counter(row['field'] for row in plan['fills'])
-    print(('Imported' if execute else 'Proposed') + ' text fields: ' +
-          (', '.join(f'{key}={value}' for key, value in sorted(fields.items())) or 'none'), flush=True)
-    print(('Imported/linked' if execute else 'Proposed') + ' media: ' +
-          (', '.join(f'{key}={value}' for key, value in sorted(Counter(row['field'] for row in plan['media']).items())) or 'none'), flush=True)
+    for item, _, _ in jobs:
+        print(item['system'] + ': ' + ', '.join(f'{k}={v}' for k, v in item['counts'].items()), flush=True)
+    for category, label in [('fills', 'text fields'), ('media', 'media')]:
+        counts = Counter(row['field'] for item, _, _ in jobs for row in item[category])
+        print(('Imported' if execute else 'Proposed') + ' ' + label + ': ' +
+              (', '.join(f'{key}={value}' for key, value in sorted(counts.items())) or 'none'), flush=True)
     print('Conflicts and personal fields were preserved for review; no sync baseline or deletion decisions were created.', flush=True)
     return True

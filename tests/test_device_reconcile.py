@@ -363,7 +363,7 @@ class ReconciliationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Report already exists'):
             run_reconciliation(self.config, 'handheld', ['gba'], dest=str(self.card.parent), execute=True, report=str(report))
         self.assertEqual((self.nas / 'gamelist.xml').read_text(), self.nas_xml)
-        with self.assertRaisesRegex(ValueError, 'requires --systems gba'):
+        with self.assertRaisesRegex(ValueError, 'included and not excluded'):
             run_reconciliation(self.config, 'handheld', ['snes'], dest=str(self.card.parent))
 
     def test_cli_reconciliation_dispatch_and_preview(self):
@@ -407,7 +407,7 @@ class ReconciliationTests(unittest.TestCase):
                 return True
         with patch('sys.stdin.isatty', return_value=True), redirect_stdout(Terminal()), \
              patch('core.menu.show_status', return_value=True), \
-             patch('builtins.input', side_effect=['4', 'handheld', '2', str(self.card.parent), 'execute', '0']), \
+             patch('builtins.input', side_effect=['4', 'handheld', '2', 'gba', str(self.card.parent), 'execute', '0']), \
              patch('core.device_reconcile.run_reconciliation', return_value=True) as reconcile, \
              patch('core.menu.sync_device') as outgoing:
             self.assertEqual(run_menu(self.config), 0)

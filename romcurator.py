@@ -394,7 +394,7 @@ def build_parser() -> argparse.ArgumentParser:
     device_sync.add_argument("--media-dest", help="ES-DE downloaded_media root; default: profile frontend.media_dest")
     device_sync.add_argument("--gamelists-dest", help="ES-DE gamelists root; default: profile frontend.gamelists_dest")
     device_sync.add_argument("--execute", action="store_true", help="Apply the workflow: update device, or import NAS values with --reconcile (default: preview)")
-    device_sync.add_argument("--reconcile", action="store_true", help="GBA bootstrap: verify ROM payloads and import missing NAS metadata/media; no device writes or deletions")
+    device_sync.add_argument("--reconcile", action="store_true", help="Verify matching ROMs and import missing NAS metadata/media from any selected systems; no device writes or deletions")
     device_sync.add_argument("--reconcile-report", metavar="PATH", help="Save detailed bootstrap reconciliation JSON outside both ROM roots")
     payload_mode = device_sync.add_mutually_exclusive_group()
     payload_mode.add_argument("--rehash", action="store_true", help="With --reconcile, reread all matched ROM payloads and refresh cached hashes")

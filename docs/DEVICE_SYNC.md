@@ -8,7 +8,7 @@ For everyday device updates, use [device sync](WORKFLOWS.md#update-a-device) to
 handle the full sequence and filtered frontend files. This page describes the
 advanced manifest-based transfer and NAS curation commands.
 
-For incoming device scraping, use the [GBA bootstrap reconciliation](DEVICE_RECONCILIATION.md).
+For incoming device scraping, use the [incoming metadata/media reconciliation](DEVICE_RECONCILIATION.md).
 It imports missing NAS metadata/media without overwriting device XML; full
 bidirectional synchronization and NAS deletion reconciliation remain planned.
 For missing GBA card ROMs, [device review](DEVICE_REVIEW.md) provides individual

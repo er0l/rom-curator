@@ -73,14 +73,15 @@ class PayloadHashCache:
             self.connection.close()
             self.connection = None
 
-    def digest(self, path: Path, compute: Callable[[Path], str]) -> str:
+    def digest(self, path: Path, compute: Callable[[Path], str], *, version: str | None = None) -> str:
+        version = version or CACHE_VERSION
         path = path.absolute()
         before = _fingerprint(path)
         if self.connection is not None and not self.rehash:
             try:
                 row = self.connection.execute(
                     'SELECT sha256 FROM payloads WHERE path=? AND version=? AND fingerprint=?',
-                    (str(path), CACHE_VERSION, before)).fetchone()
+                    (str(path), version, before)).fetchone()
                 if row and len(row[0]) == 64 and all(c in '0123456789abcdef' for c in row[0]):
                     if _fingerprint(path) != before:
                         raise ValueError(f'ROM changed during cache lookup: {path}')
@@ -103,7 +104,7 @@ class PayloadHashCache:
         if self.connection is not None:
             try:
                 self.connection.execute('INSERT OR REPLACE INTO payloads VALUES (?, ?, ?, ?)',
-                                        (str(path), CACHE_VERSION, before, result))
+                                        (str(path), version, before, result))
                 self.connection.commit()
             except sqlite3.Error as exc:
                 self._disable(exc)

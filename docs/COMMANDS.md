@@ -91,7 +91,7 @@ Dry-run defaults apply to maintenance, export and transfer actions. Inventory,
 imports, profile edits and report generation write their documented outputs
 without `--execute`. Do not infer write behavior from another command.
 
-`device sync --reconcile --systems gba` is the incoming-only bootstrap mode.
-It verifies GBA payloads, fills missing NAS metadata/media on `--execute` and saves
+`device sync --reconcile --systems SYSTEM,...` is the incoming-only mode for all
+profile systems (omit `--systems` for all present). It verifies ROM identities, fills missing NAS metadata/media on `--execute` and saves
 a change report. An explicit `--reconcile-report PATH` also saves a preview report.
 Device files, ROMs and deletion decisions are unchanged. See [reconciliation](DEVICE_RECONCILIATION.md).
