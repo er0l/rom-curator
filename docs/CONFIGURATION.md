@@ -41,6 +41,11 @@ scan:
   excluded_extensions: config/excluded_extensions.yaml
 ```
 
+Device review saves per-card decisions under `paths.exports/.device-state` by
+default. Optional `paths.device_state` selects a dedicated shared location outside
+the card ROM root. This state is separate from the inventory and full sync
+baselines; see [card review](DEVICE_REVIEW.md).
+
 Device reconciliation caches verified ROM payload hashes locally under
 `$XDG_CACHE_HOME/rom-curator/` or `~/.cache/rom-curator/`. To override this, set
 `paths.payload_hash_cache` to a dedicated SQLite file outside both NAS/device ROM

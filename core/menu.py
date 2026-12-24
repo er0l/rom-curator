@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import json
 import sys
 
 from core.workflows import complete_media, configured, definitions, refresh_library, show_status, sync_device
@@ -51,9 +52,27 @@ def run_menu(config: dict) -> int:
                 name = input("Device profile (blank to cancel): ").strip()
                 if not name:
                     continue
-                reconcile = input("Operation: 1 update device, 2 import GBA metadata/media [1]: ").strip() == "2"
-                options = {"systems": ["gba"] if reconcile else _systems(input("Systems [all present profile systems]: "))}
+                operation = input("Operation: 1 update device, 2 import GBA metadata/media, 3 review GBA decisions [1]: ").strip() or "1"
+                if operation not in ('1', '2', '3'):
+                    print('Choose a displayed operation.')
+                    continue
+                reconcile = operation == '2'
+                options = {"systems": ["gba"] if operation in ('2', '3') else _systems(input("Systems [all present profile systems]: "))}
                 options["dest"] = input("ROM destination [saved profile destination]: ").strip() or None
+                if operation == '3':
+                    from core.device_review import run_review
+                    path = input('Review or reconciliation JSON path [cancel]: ').strip()
+                    if not path:
+                        continue
+                    source = json.loads(Path(path).expanduser().read_text())
+                    arguments = {'review_path' if source.get('mode') == 'gba-device-review' else 'from_report': path}
+                    result = run_review(config, name, dest=options['dest'], interactive=True, **arguments)
+                    if any(row['decision'] != 'undecided' for row in result['items']):
+                        if input('Type execute to apply the selected decisions [cancel]: ').strip().lower() == 'execute':
+                            run_review(config, name, dest=options['dest'], review_path=result['output_path'], execute=True)
+                    else:
+                        print('Review saved; all items remain undecided.')
+                    continue
                 frontend = (profiles.get(name) or {}).get("frontend") or {}
                 if not reconcile and frontend.get("kind", "es-de" if (profiles.get(name) or {}).get("target") == "emudeck" else "emulationstation") == "es-de":
                     options["media_dest"] = input("ES-DE downloaded_media root [saved profile destination]: ").strip() or None

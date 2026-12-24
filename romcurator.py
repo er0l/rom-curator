@@ -87,6 +87,14 @@ def main(argv: list[str] | None = None) -> int:
                 success = complete_media(config, _parse_systems(args.systems), rom=args.rom,
                                          execute=args.execute, offline=args.offline, types=parse_media_types(args.types))
             else:
+                if args.action == "review":
+                    from core.device_review import run_review
+                    if _parse_systems(args.systems) != ['gba']:
+                        raise ValueError('Device review currently requires --systems gba')
+                    run_review(config, args.name, dest=args.dest, from_report=args.from_report,
+                               review_path=args.review, output=args.output,
+                               interactive=args.interactive, execute=args.execute)
+                    return 0
                 if args.reconcile:
                     if args.media_dest or args.gamelists_dest:
                         raise ValueError('Bootstrap reconciliation uses the device ROM root only')
@@ -369,6 +377,16 @@ def build_parser() -> argparse.ArgumentParser:
     complete.add_argument("--execute", action="store_true", help="Download/link media and update XML (default: offline preview)")
     device = subparsers.add_parser("device", help="Select games and update a device, including its frontend files")
     device_actions = device.add_subparsers(dest="action", required=True)
+    device_review = device_actions.add_parser("review", help="Review GBA missing ROMs: restore, keep off this card, or leave undecided")
+    device_review.add_argument("name", help="Saved device profile")
+    device_review.add_argument("--systems", required=True, help="Currently gba")
+    device_review.add_argument("--dest", help="Mounted card ROM root")
+    review_source = device_review.add_mutually_exclusive_group(required=True)
+    review_source.add_argument("--from-report", metavar="PATH", help="Create a review from reconciliation JSON and current file observations")
+    review_source.add_argument("--review", metavar="PATH", help="Load a review with decisions (only decision values may be edited)")
+    device_review.add_argument("--output", metavar="PATH", help="New review/outcome JSON outside ROM roots (default: unique file in reports)")
+    device_review.add_argument("--interactive", action="store_true", help="Choose individual decisions in the terminal")
+    device_review.add_argument("--execute", action="store_true", help="Apply explicit decisions; restore only missing files, never overwrite or delete ROMs")
     device_sync = device_actions.add_parser("sync", help="Refresh inventory, select games, prepare frontend files and transfer")
     device_sync.add_argument("name", help="Saved device profile")
     device_sync.add_argument("--systems", help="Optional subset of profile systems, comma-separated")

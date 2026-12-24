@@ -68,3 +68,12 @@ GBA payload identities, stages missing NAS fields/media, and publishes backed-up
 XML plus a JSON outcome report. This mode does not update inventory or establish
 a bidirectional-sync baseline. Tests cover compressed/raw equivalence, concurrent
 changes, duplicate ownership, path safety, preserved conflicts and idempotency.
+
+
+Individual GBA card decisions live in [core/device_review.py](../core/device_review.py).
+The workflow binds state to filesystem UUID plus the ROM root within that filesystem,
+revalidates review observations, and journals non-overwriting restores and per-card
+exclusions. Ordinary device sync applies those exclusions before export selection
+and refuses registered unresolved/preserved variants. Review receipts are separate
+from a full bidirectional baseline. Tests use isolated trees and mock card identity;
+no live ROM changes are needed to validate the workflow.

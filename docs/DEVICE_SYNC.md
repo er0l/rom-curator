@@ -10,7 +10,9 @@ advanced manifest-based transfer and NAS curation commands.
 
 For incoming device scraping, use the [GBA bootstrap reconciliation](DEVICE_RECONCILIATION.md).
 It imports missing NAS metadata/media without overwriting device XML; full
-bidirectional synchronization and deletion reconciliation remain planned.
+bidirectional synchronization and NAS deletion reconciliation remain planned.
+For missing GBA card ROMs, [device review](DEVICE_REVIEW.md) provides individual
+restores and persistent per-card exclusions.
 
 - [rom-rsync](#rom-rsync)
 - [nas-curate](#nas-curate)

@@ -64,6 +64,7 @@ class ExportSystemSummary:
     skipped_genre: int = 0
     skipped_compat: int = 0
     skipped_year: int = 0
+    skipped_device: int = 0
     capped: int = 0
     no_target_alias: int = 0
 
@@ -108,7 +109,9 @@ def create_export_plan(
     mame_versions: list[str] | None = None,
     layouts: dict[str, dict[str, list[str]]] | None = None,
     compat_lists: dict[str, CompatList] | None = None,
+    excluded_paths: set[str] | None = None,
 ) -> ExportPlan:
+    excluded_paths = excluded_paths or set()
     target = str(profile.get("target"))
     export_root = Path(exports_root).expanduser() / profile_name
     _roms_root = Path(roms_root).expanduser() if roms_root else None
@@ -210,6 +213,9 @@ def create_export_plan(
                     summary.seen += 1  # count games (subfolders), not individual files
             else:
                 summary.seen += 1
+                if effective == 'gba' and str(row['relative_path']) in excluded_paths:
+                    summary.skipped_device += 1
+                    continue
                 group_key = _group_key(row, arcade_dedupe=arcade_dedupe)
             grouped.setdefault(effective, {}).setdefault(group_key, []).append(row)
 

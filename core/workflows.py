@@ -309,6 +309,10 @@ def sync_device(config: dict, name: str, systems: list[str] | None = None, *,
     if shutil.which("rsync") is None:
         raise ValueError("rsync is required for device sync. Install it before continuing.")
     banner(f"Update device {name}", execute)
+    from core.device_review import sync_exclusions
+    excluded_paths = sync_exclusions(config, name, dest, root, systems=active)
+    if excluded_paths:
+        print(f"Saved decisions for this card: {len(excluded_paths)} ROM paths kept off", flush=True)
     print(f"ROM destination: {dest}; frontend: {kind}; destination deletion: disabled", flush=True)
     with working_database(config, execute=execute) as working, tempfile.TemporaryDirectory(prefix="rom-curator-device-") as temporary:
         print("1/4 Refresh inventory for this device", flush=True)
@@ -318,7 +322,8 @@ def sync_device(config: dict, name: str, systems: list[str] | None = None, *,
         print("2/4 Select games using the saved profile", flush=True)
         plan = create_export_plan(working["paths"]["database"], name, profile, mappings,
                                   Path(temporary) / "exports", roms_root=config["paths"]["roms"],
-                                  systems_filter=active, layouts=layouts, compat_lists=compat)
+                                  systems_filter=active, layouts=layouts, compat_lists=compat,
+                                  excluded_paths=excluded_paths)
         print(f"Selection: {len(plan.items)} files, {_format_bytes(plan.total_size)}")
         for system, summary in sorted(plan.summaries.items()):
             print(f"  {system}: {summary.selected} selected from {summary.seen}")

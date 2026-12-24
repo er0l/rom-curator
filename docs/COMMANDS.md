@@ -13,6 +13,7 @@ its complete argument list. The links below explain the workflows and examples.
 | [`menu`](WORKFLOWS.md#guided-menu) | Guided task selection; also opens when run without arguments in a terminal | Only after confirmation; reports have their own prompt |
 | [`library`](WORKFLOWS.md#refresh-the-library) `refresh [SYSTEMS]` | Refresh inventory and configured ROMM cache in order | Saved metadata with `--execute`; preview uses temporary SQLite |
 | [`media`](WORKFLOWS.md#complete-media) `complete [SYSTEMS]` | Inventory, local linking, ROMM downloads, XML and final coverage | Inventory/media/cache/XML with `--execute` |
+| [`device`](DEVICE_REVIEW.md) `review PROFILE` | Review missing GBA ROMs and variants; restore or keep off one card | New review JSON by default; selected card copies/state with `--execute`; no NAS removals |
 | [`device`](WORKFLOWS.md#update-a-device) `sync PROFILE` | Inventory, selection, frontend output and transfer | Inventory/device/receipt with `--execute`; reconciliation previews write a local hash cache unless `--no-hash-cache`; `--rehash` forces fresh payload reads |
 
 Use `./romcurator --advanced-help` to list the individual tools below.

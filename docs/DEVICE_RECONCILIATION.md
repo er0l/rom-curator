@@ -187,9 +187,13 @@ Run `./romcurator`, choose **Prepare or update a device**, select the profile an
 choose **Import GBA metadata/media**. The menu previews before its normal explicit
 execution confirmation. Outgoing export remains a separate operation.
 
-Full bidirectional sync is still planned: device registration, acknowledged
-per-item baselines, nonempty field-conflict choices, ROM additions, restores,
-per-device exclusions, confirmed NAS recycling and undo. This bootstrap import
+For missing card ROMs, [device review](DEVICE_REVIEW.md) now supports UUID-bound
+individual restores, keep-off decisions and variant acknowledgement. It records
+reviewed-item receipts.
+
+Full bidirectional sync still needs complete acknowledged baselines, nonempty
+field-conflict choices, ROM additions, preservation of variants during outbound
+updates, confirmed NAS recycling and undo. This bootstrap import
 creates a provenance report, **not** a successful-sync baseline. Do not infer past
 deletions from current NAS/card differences. Other systems and SSH device sources
 are not supported by this first delivery.

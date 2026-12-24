@@ -194,3 +194,13 @@ saves a report. This bootstrap mode does not write to the device, import ROMs,
 establish a sync baseline or infer deletions. See [the reconciliation guide](DEVICE_RECONCILIATION.md)
 for commands, duplicate handling and current limits. The guided device menu
 offers the same import workflow.
+
+
+## Review missing card games
+
+After incoming GBA reconciliation, use **Device > Review GBA decisions** in the
+menu, or `device review PROFILE --systems gba`. Start from the saved
+reconciliation JSON, leave unknown deletion intent undecided, and select restores
+or keep-off choices individually. Preview saves choices; execution applies only
+those selected actions. See [the card review guide](DEVICE_REVIEW.md) for commands,
+card binding, outbound-sync guards and partial-failure recovery.
