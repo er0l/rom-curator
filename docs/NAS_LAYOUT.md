@@ -200,6 +200,7 @@ Keep it synchronized with `mappings/systems.yaml`; the mapping tests check this.
 | --- | --- |
 | `3do` | `3do/` |
 | `3ds` | `3ds/` |
+| `ags` | `ags/` |
 | `alg` | `alg/` |
 | `amiga` | `amiga/` |
 | `amiga1200` | `amiga1200/` |

@@ -116,9 +116,14 @@ master does not automatically start a full payload verification pass.
 
 ## Failure handling and NAS operation
 
-Each system is inspected and published as a unit. A failed walk, malformed XML,
-unsafe path or concurrently changed observed file rolls that system back and
-keeps its previous observations. Completed systems are retained. A missing
+Each system's filesystem observation is inspected and published as a unit. A
+failed walk or concurrently changed observed file rolls that system back and
+keeps its previous observations. Completed systems are retained. Malformed or
+unreadable XML is reported separately: valid filesystem ROMs are still indexed,
+while metadata from that XML is not imported. The system is marked
+`metadata_error` and the run partial. Earlier metadata candidates remain in
+history. Symlinks and unsafe XML references are recorded as issues and never
+followed; they do not hide the remaining valid files. A missing
 system folder is marked unavailable rather than causing mass missing-file
 inference; a missing master root stops before scanning. Successful observations
 mark absent files missing in the catalog rather than deleting their history.

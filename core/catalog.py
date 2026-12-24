@@ -129,7 +129,7 @@ def _initialize(db: InventoryDatabase, root: Path):
 
 
 def _walk(root: Path, nas: Path, system: str, mappings: dict, excluded: frozenset,
-          progress, *, verbose=False) -> dict:
+          progress, *, verbose=False, issue=lambda *args: None) -> dict:
     children = [str(meta['nas']) for key, meta in mappings.items()
                 if key != system and str(meta['nas']).startswith(nas.relative_to(root).as_posix() + '/')]
     files = {}
@@ -143,13 +143,17 @@ def _walk(root: Path, nas: Path, system: str, mappings: dict, excluded: frozense
             if name.startswith('.') or name.casefold() in PERSONAL_DIRS or relative in children:
                 dirs.remove(name)
             elif path.is_symlink():
-                raise ValueError(f'Symlink directory requires review: {path}')
+                issue(path, 'symlink_unmanaged', 'Symlink directory was not followed')
+                dirs.remove(name)
         for name in sorted(names):
             if name.startswith('.') or name in ('Thumbs.db', 'desktop.ini'):
                 continue
             path = Path(directory) / name
             local = path.relative_to(nas)
             if _personal(local):
+                continue
+            if path.is_symlink():
+                issue(path, 'symlink_unmanaged', 'Symlink file was not followed')
                 continue
             fp, observed = fingerprint(safe_path(root, path.relative_to(root).as_posix()))
             kind = ('gamelist' if name == 'gamelist.xml' else
@@ -198,18 +202,34 @@ def _xml(c, run, system, xml, root, update):
 def _system(db, run, system, meta, root, mappings, excluded, *, update, progress, verbose):
     c = db.connection
     nas = safe_path(root, str(meta['nas']))
-    files = _walk(root, nas, system, mappings, excluded, progress, verbose=verbose)
+    files = _walk(root, nas, system, mappings, excluded, progress, verbose=verbose,
+                  issue=lambda path, kind, message: _issue(c, run, system, path, kind, message))
     previous = {r['path']: r['fingerprint'] for r in c.execute('SELECT path,fingerprint FROM catalog_files WHERE system=?', (system,))}
     games, xml_entries, media_paths = {}, [], set()
+    metadata_errors = 0
+    last_progress = monotonic()
     for xml in _xml_sources(root, nas, mappings):
-        tree, sha, source = _xml(c, run, system, xml, root, update)
+        try:
+            tree, sha, source = _xml(c, run, system, xml, root, update)
+        except (ET.ParseError, OSError, ValueError) as exc:
+            metadata_errors += 1
+            _issue(c, run, system, xml.relative_to(root), 'gamelist_unreadable', exc)
+            progress(f'{system}: XML requires review; indexing files without importing that XML: {exc}', flush=True)
+            continue
         seen = set()
         for element in tree.findall('game'):
+            if monotonic() - last_progress >= 3:
+                progress(f'{system}: inspecting XML; {len(xml_entries):,} game entries observed', flush=True)
+                last_progress = monotonic()
             value = element.findtext('path')
             if not value:
                 _issue(c, run, system, source, 'xml_missing_path', 'Game entry has no path')
                 continue
-            path = safe_path(xml.parent, path_key(value, xml.parent))
+            try:
+                path = safe_path(xml.parent, path_key(value, xml.parent))
+            except ValueError as exc:
+                _issue(c, run, system, value, 'unsafe_game_reference', exc)
+                continue
             if not path.is_relative_to(nas) or path == nas:
                 continue
             owners = [key for key, m in mappings.items() if path.is_relative_to(root / str(m['nas']))]
@@ -227,8 +247,11 @@ def _system(db, run, system, meta, root, mappings, excluded, *, update, progress
             for field in MEDIA_FIELDS:
                 value = (element.findtext(field) or '').strip()
                 if value:
-                    asset = safe_path(xml.parent, path_key(value, xml.parent))
-                    media_paths.add(asset.relative_to(root).as_posix())
+                    try:
+                        asset = safe_path(xml.parent, path_key(value, xml.parent))
+                        media_paths.add(asset.relative_to(root).as_posix())
+                    except ValueError as exc:
+                        _issue(c, run, system, value, 'unsafe_media_reference', exc)
     # XML entries are supplemented by on-disk games, including unlisted ROMs.
     if meta.get('folder_based'):
         for directory in nas.iterdir():
@@ -246,7 +269,11 @@ def _system(db, run, system, meta, root, mappings, excluded, *, update, progress
         identity = 'ready'
         parts = []
         if path.is_dir():
-            parts = [f for f in files if f.startswith(key + '/') and f not in media_paths]
+            parts = [f for f in files if f.startswith(key + '/') and f not in media_paths and files[f]['kind'] != 'gamelist']
+        elif meta.get('folder_based') and len(path.relative_to(nas).parts) > 1:
+            bundle = nas / path.relative_to(nas).parts[0]
+            prefix = bundle.relative_to(root).as_posix() + '/'
+            parts = [f for f in files if f.startswith(prefix) and f not in media_paths and files[f]['kind'] != 'gamelist']
         elif key in files:
             try:
                 parts = [p.relative_to(root).as_posix() for _, p in components(path, nas)]
@@ -283,7 +310,10 @@ def _system(db, run, system, meta, root, mappings, excluded, *, update, progress
     observed_legacy = set()
     stamp = int(time())
     changed = 0
-    for key, row in files.items():
+    for number, (key, row) in enumerate(files.items(), 1):
+        if monotonic() - last_progress >= 3:
+            progress(f'{system}: recording files {number:,}/{len(files):,}', flush=True)
+            last_progress = monotonic()
         p, st = row['path'], row['stat']
         if row['fp'] != fingerprint(p)[0]:
             raise ValueError(f'File changed during inspection: {p}')
@@ -314,14 +344,22 @@ def _system(db, run, system, meta, root, mappings, excluded, *, update, progress
                   (system, key, kind, game['origin'], 'present' if exists else 'missing', json.dumps(parsed), game['identity'], None, run))
         c.executemany('INSERT INTO catalog_game_files VALUES(?,?,?,?)',
                       [(system, key, part, 'payload') for part in memberships[key]])
-    for key, element, source, sha, xml_root in xml_entries:
+    for number, (key, element, source, sha, xml_root) in enumerate(xml_entries, 1):
+        if monotonic() - last_progress >= 3:
+            progress(f'{system}: recording metadata/media {number:,}/{len(xml_entries):,}', flush=True)
+            last_progress = monotonic()
         for child in element:
             field, value = child.tag, (child.text or '').strip()
             if field == 'path' or field in PERSONAL_FIELDS or not value:
                 continue
             if field in MEDIA_FIELDS:
-                asset = safe_path(xml_root, path_key(value, xml_root))
-                asset_key = asset.relative_to(root).as_posix()
+                try:
+                    asset = safe_path(xml_root, path_key(value, xml_root))
+                    asset_key = asset.relative_to(root).as_posix()
+                except ValueError:
+                    c.execute('INSERT OR REPLACE INTO catalog_media VALUES(?,?,?,?,?,?,?,?,?)',
+                              (system, key, field, source, value, None, 'unsafe', 1, run))
+                    continue
                 status = 'missing'
                 if asset.is_file() and not _personal(asset.relative_to(root)):
                     status = 'linked' if valid_media(asset, field) else 'invalid'
@@ -338,9 +376,9 @@ def _system(db, run, system, meta, root, mappings, excluded, *, update, progress
                 c.execute('INSERT OR REPLACE INTO catalog_metadata VALUES(?,?,?,?,?,?,?,?,?)',
                           (system, key, field, value, source, sha, validation, 1, run))
     c.execute('INSERT OR REPLACE INTO catalog_systems VALUES(?,?,?,?,?)',
-              (system, str(meta['nas']), bool(meta.get('folder_based')), 'available', run))
+              (system, str(meta['nas']), bool(meta.get('folder_based')), 'metadata_error' if metadata_errors else 'available', run))
     return {'files': len(files), 'changed': changed, 'unchanged': len(files) - changed,
-            'game_entries': len(games)}
+            'game_entries': len(games), 'metadata_errors': metadata_errors}
 
 
 def run_catalog(config: dict, *, systems=None, update=False, verbose=False, progress=print) -> dict:
@@ -406,7 +444,7 @@ def run_catalog(config: dict, *, systems=None, update=False, verbose=False, prog
                     c.commit()
                     totals['failed_systems'] += 1
                     progress(f'{system}: ERROR — previous observations preserved: {exc}', flush=True)
-            status = 'partial' if totals['failed_systems'] or totals['unmapped_folders'] else 'complete'
+            status = 'partial' if totals['failed_systems'] or totals['unmapped_folders'] or totals['metadata_errors'] else 'complete'
         except BaseException:
             c.rollback()
             c.execute('UPDATE catalog_runs SET status=?,finished_at=?,summary_json=? WHERE id=?',
@@ -538,7 +576,7 @@ def verify_catalog(config: dict, systems=None, *, rehash=False, progress=print) 
                     continue
                 base = Path(game['path']) if game['kind'] == 'directory' else Path(game['path']).parent
                 manifest = [[os.path.relpath(p['path'], base), p['sha256']] for p in parts]
-                sha = parts[0]['sha256'] if len(parts) == 1 and parts[0]['path'] == game['path'] else hashlib.sha256(json.dumps(manifest).encode()).hexdigest()
+                sha = parts[0]['sha256'] if len(parts) == 1 and parts[0]['path'] == game['path'] else hashlib.sha256(json.dumps({'launcher': Path(game['path']).name if game['kind'] == 'file' else None, 'files': manifest}).encode()).hexdigest()
                 c.execute('UPDATE catalog_games SET manifest_sha256=? WHERE system=? AND path=?', (sha, game['system'], game['path']))
             status = 'partial' if totals['errors'] else 'complete'
         except BaseException:

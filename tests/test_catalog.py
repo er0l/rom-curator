@@ -97,11 +97,20 @@ class CatalogTests(unittest.TestCase):
         self.scan()
         before = self.query('SELECT * FROM catalog_files ORDER BY path')
         (self.master / 'snes/Unlisted.sfc').unlink()
-        (self.master / 'snes/gamelist.xml').write_text('<broken')
-        result = self.scan(update=True)
+        with patch('core.catalog._walk', side_effect=OSError('Unreadable subtree')):
+            result = self.scan(update=True)
         self.assertEqual(result['status'], 'partial')
         self.assertEqual(before, self.query('SELECT * FROM catalog_files ORDER BY path'))
         self.assertEqual(self.query("SELECT status FROM catalog_systems WHERE system='snes'")[0]['status'], 'error')
+
+    def test_malformed_xml_does_not_block_filesystem_catalog(self):
+        (self.master / 'snes/gamelist.xml').write_text('<broken')
+        result = self.scan()
+        self.assertEqual(result['metadata_errors'], 1)
+        self.assertEqual(result['status'], 'partial')
+        self.assertEqual(len(self.query("SELECT * FROM catalog_files WHERE kind='rom_component'")), 2)
+        self.assertFalse(self.query('SELECT * FROM catalog_metadata'))
+        self.assertEqual(self.query("SELECT status FROM catalog_systems WHERE system='snes'")[0]['status'], 'metadata_error')
 
     def test_missing_root_or_system_is_unavailable_not_mass_deletion(self):
         self.scan()
@@ -217,6 +226,28 @@ class CatalogTests(unittest.TestCase):
         verify_catalog(self.config, ['snes'], progress=quiet)
         report = catalog_report(self.config, ['snes'], progress=quiet)
         self.assertEqual(report['totals']['verified_file_hashes'], 1)
+
+    def test_unsafe_xml_reference_is_reported_without_following_symlink(self):
+        (self.root / 'outside.sfc').write_bytes(b'outside')
+        (self.master / 'snes/External.sfc').symlink_to(self.root / 'outside.sfc')
+        xml = self.master / 'snes/gamelist.xml'
+        xml.write_text(xml.read_text().replace('</gameList>', '<game><path>./External.sfc</path><desc>Unsafe reference</desc></game></gameList>'))
+        result = self.scan()
+        self.assertEqual(result['status'], 'complete')
+        self.assertEqual(len(self.query('SELECT * FROM catalog_games')), 2)
+        self.assertEqual(len(self.query("SELECT * FROM catalog_issues WHERE kind='unsafe_game_reference'")), 1)
+        self.assertFalse(self.query("SELECT * FROM catalog_files WHERE path LIKE '%External%'"))
+
+    def test_directory_launcher_includes_data_and_excludes_nested_gamelist(self):
+        folder = self.master / 'dos/Folder'
+        folder.mkdir()
+        (folder / 'run.exe').write_bytes(b'launcher')
+        (folder / 'data.bin').write_bytes(b'game data')
+        (folder / 'gamelist.xml').write_text('<gameList/>')
+        (self.master / 'dos/gamelist.xml').write_text('<gameList><game><path>./Folder/run.exe</path></game></gameList>')
+        self.scan()
+        members = {r['file_path'] for r in self.query("SELECT file_path FROM catalog_game_files WHERE system='dos'")}
+        self.assertEqual(members, {'dos/Folder/run.exe', 'dos/Folder/data.bin'})
 
 
 if __name__ == '__main__':
