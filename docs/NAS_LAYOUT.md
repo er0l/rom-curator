@@ -104,7 +104,7 @@ Keep existing game folder structures, playlists and multi-disc launchers. A game
 supporting data directories are not extra systems. MAME2003-plus now has its own
 top-level mapping: `mame2003-plus: {nas: mame2003-plus}`. Nested system roots
 remain supported when explicitly mapped. Moving ROMs does not migrate old
-entries/media from `arcade/gamelist.xml`; review those references separately.
+entries/media from `arcade/gamelist.xml`; use the [reviewed migration script](ARCHIVE_MAINTENANCE.md#move-a-collection-out-of-another-system).
 
 ## Media and gamelists
 

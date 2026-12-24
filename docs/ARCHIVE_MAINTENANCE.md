@@ -10,6 +10,7 @@ Compress ROMs, inspect archives, deduplicate titles and prepare multi-disc playl
 - [Recycle bin](#recycle-bin)
 - [gen-m3u](#gen-m3u)
 - [Compare folders](#compare-folders)
+- [Move a collection](#move-a-collection-out-of-another-system)
 
 ## zip-roms
 
@@ -180,3 +181,58 @@ Typical use: before consolidating separate sub-system folders (`cps1/`, `cps2/`,
 
 
 The original `folder-check SOURCE TARGET` command remains supported.
+
+
+## Move a collection out of another system
+
+After moving `arcade/mame2003-plus/` ROMs to top-level `mame2003-plus/`,
+use this script from the repository checkout to migrate their XML entries and
+referenced media. Run it on the NAS for local disk performance. Stop frontend
+scraping or other XML writers during the migration.
+
+Preview (no ROM, XML or media changes; the requested JSON report is written):
+
+```bash
+python3 -m tools.migrate_gamelist \
+  --source /mnt/storage/roms/arcade \
+  --destination /mnt/storage/roms/mame2003-plus \
+  --prefix mame2003-plus \
+  --report /tmp/mame2003-plus-migration-preview.json
+```
+
+Inspect `blocked`, `missing_media`, `duplicate_paths`, and `copies` in the report.
+Use a new report filename for each run. Apply after reviewing:
+
+```bash
+python3 -m tools.migrate_gamelist \
+  --source /mnt/storage/roms/arcade \
+  --destination /mnt/storage/roms/mame2003-plus \
+  --prefix mame2003-plus --execute --verbose
+```
+
+The script copies referenced assets with SHA-256 verification, preserving their
+relative folder names, then writes and verifies the destination gamelist before
+removing successfully migrated entries from the source. It keeps all game fields,
+attributes, custom XML and duplicate entries. It does not move ROMs, remove original
+media, or merge conflicting metadata. Each replaced XML is backed up in its
+system's `.curator-backups/`. Execution also saves a JSON plan/result in the
+destination's `.curator-backups/`; an interrupted run leaves the initial plan there.
+
+Missing media remains a rewritten reference and is reported for later repair;
+this includes artwork previously deleted from `arcade/flyer/`. Missing ROMs,
+unsafe paths, different destination media, and differing existing destination XML
+entries block that game and leave its source entry in place. Other valid entries
+can migrate; exit status 1 means some entries remain blocked. Duplicate entries
+remain duplicates for a separate `metadata cleanup-gamelist` review.
+
+A retry recognizes already published identical entries, so an interruption between
+the two XML writes does not duplicate them. A failed media copy can leave a partial
+destination asset; inspect that reported collision before retrying. No rollback
+or media deletion is automatic. Keep the backups until the result is checked.
+
+Finally update only the affected catalog observations:
+
+```bash
+./romcurator inventory update --systems arcade,mame2003-plus
+./romcurator inventory report --systems arcade,mame2003-plus
+```
