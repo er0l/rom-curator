@@ -157,7 +157,8 @@ class ReconciliationTests(unittest.TestCase):
         name = self.renamed_nas_rom()
         path = Path(self.config['paths']['profiles']) / 'handheld.yaml'
         profile = yaml.safe_load(path.read_text())
-        profile['reconciliation'] = {'associations': {'gba': {self.name: name}}}
+        profile['reconciliation'] = {'associations': {'gba': {self.name: name}},
+                                     'skip_fields': {'gba': {self.name: ['desc']}}}
         path.write_text(yaml.safe_dump(profile))
         report = self.root / 'association-report.json'
         with redirect_stdout(io.StringIO()):
@@ -165,6 +166,23 @@ class ReconciliationTests(unittest.TestCase):
         result = json.loads(report.read_text())
         self.assertEqual(result['counts']['matched'], 1)
         self.assertEqual(result['matched'][0]['nas_game'], name)
+        self.assertEqual(result['counts']['fills'], 0)
+        self.assertEqual(result['skipped_fields'][0]['field'], 'desc')
+
+    def test_reviewed_field_exclusions_preserve_nas_values_and_report_source(self):
+        plan, _, staged = plan_gba(self.nas, self.card.parent, ['gba'],
+                                   skip_fields={self.name: ['desc', 'publisher']},
+                                   progress=lambda *a, **kw: None)
+        self.assertEqual(plan['counts']['fills'], 0)
+        self.assertIsNone(staged.find('game/desc'))
+        self.assertEqual(staged.findtext('game/publisher'), 'My publisher')
+        self.assertEqual(plan['counts']['skipped_fields'], 2)
+        self.assertFalse(any(x['field'] == 'publisher' for x in plan['conflicts']))
+        for mapping in ([self.name], {self.name: 'desc'}, {self.name: ['video']},
+                        {'../escape.zip': ['desc']}, {self.name: [3]}):
+            with self.subTest(mapping=mapping), self.assertRaises(ValueError):
+                plan_gba(self.nas, self.card.parent, ['gba'], skip_fields=mapping,
+                         progress=lambda *a, **kw: None)
 
     def test_formatting_differences_are_reported_separately_without_xml_changes(self):
         nas = ET.fromstring(self.nas_xml)

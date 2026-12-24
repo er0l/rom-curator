@@ -118,7 +118,8 @@ def equivalent_text(field: str, left: str, right: str) -> bool:
 
 def plan_gba(nas: Path, device: Path, aliases: list[str], *, progress=print,
              payload_cache: PayloadHashCache | None = None,
-             associations: dict[str, str] | None = None) -> tuple[dict, ET.Element, ET.Element]:
+             associations: dict[str, str] | None = None,
+             skip_fields: dict[str, list[str]] | None = None) -> tuple[dict, ET.Element, ET.Element]:
     """Build an incoming-only plan without changing files or the inventory DB."""
     roots = [safe_path(device, alias) for alias in aliases if safe_path(device, alias).is_dir()]
     if len(roots) != 1:
@@ -152,7 +153,21 @@ def plan_gba(nas: Path, device: Path, aliases: list[str], *, progress=print,
     plan = {'version': 1, 'mode': 'gba-bootstrap-import', 'created_at': datetime.now(timezone.utc).isoformat(),
             'nas_root': str(nas), 'device_root': str(source), 'xml_digests': xml_digests,
             'matched': [], 'fills': [], 'media': [], 'conflicts': [], 'unmatched': [],
-            'personal': [], 'retained_media': [], 'formatting_equivalent': [], 'errors': [], 'counts': {}}
+            'personal': [], 'retained_media': [], 'formatting_equivalent': [], 'skipped_fields': [],
+            'errors': [], 'counts': {}}
+    if skip_fields is None:
+        skip_fields = {}
+    if not isinstance(skip_fields, dict):
+        raise ValueError('Reconciliation skip_fields must map device paths to text field lists')
+    exclusions = {}
+    for key, fields in skip_fields.items():
+        if not isinstance(key, str) or not key or not isinstance(fields, list):
+            raise ValueError('skip_fields requires a nonempty device path and a list of text fields')
+        key = path_key(key)
+        safe_path(source, key)
+        if key in exclusions or any(not isinstance(f, str) or f not in TEXT_FIELDS for f in fields):
+            raise ValueError(f'Invalid or duplicate skip_fields entry: {key}')
+        exclusions[key] = fields
     for key, games in nas_groups.items():
         if len(games) > 1:
             plan['conflicts'].append({'game': key, 'field': 'NAS XML', 'reason': 'duplicate NAS entries preserved; association excluded'})
@@ -239,6 +254,12 @@ def plan_gba(nas: Path, device: Path, aliases: list[str], *, progress=print,
                      'association': 'profile' if key in reviewed else 'filename'}
             plan['matched'].append(match)
             for field in TEXT_FIELDS:
+                if field in exclusions.get(key, []):
+                    value = (game.findtext(field) or '').strip()
+                    if value:
+                        plan['skipped_fields'].append({'game': key, 'field': field, 'device': value,
+                                                       'reason': 'reviewed profile exclusion'})
+                    continue
                 try:
                     value = normalize_text(field, game.findtext(field) or '')
                 except ValueError as exc:
@@ -315,7 +336,7 @@ def plan_gba(nas: Path, device: Path, aliases: list[str], *, progress=print,
             raise ValueError(f'Cannot safely reconcile {key}: {exc}') from exc
     if xml_digests != [digest(nas_xml), digest(device_xml)]:
         raise ValueError('Gamelist changed during inspection; rerun the preview')
-    plan['counts'] = {key: len(plan[key]) for key in ('matched', 'fills', 'media', 'conflicts', 'unmatched', 'personal', 'retained_media', 'formatting_equivalent', 'errors')}
+    plan['counts'] = {key: len(plan[key]) for key in ('matched', 'fills', 'media', 'conflicts', 'unmatched', 'personal', 'retained_media', 'formatting_equivalent', 'skipped_fields', 'errors')}
     if payload_cache:
         plan['hash_cache'] = payload_cache.summary()
     return plan, original, staged
@@ -378,6 +399,9 @@ def run_reconciliation(config: dict, name: str, systems: list[str] | None, *, de
     associations = reconciliation.get('associations') or {}
     if not isinstance(associations, dict):
         raise ValueError('Profile reconciliation.associations must be a mapping by system')
+    skip_fields = reconciliation.get('skip_fields') or {}
+    if not isinstance(skip_fields, dict):
+        raise ValueError('Profile reconciliation.skip_fields must be a mapping by system')
     errors = [issue.message for issue in validate_profile(profile, mappings, layouts) if issue.level == 'error']
     if errors:
         raise ValueError('; '.join(errors))
@@ -414,7 +438,8 @@ def run_reconciliation(config: dict, name: str, systems: list[str] | None, *, de
     print(f"Hash cache: {cache_path or 'disabled'}" + (' (forced rehash)' if rehash else ''), flush=True)
     with PayloadHashCache(cache_path, rehash=rehash) as payload_cache:
         plan, original, staged = plan_gba(nas, device, layouts[profile['target']].get('gba', []),
-                                          payload_cache=payload_cache, associations=associations.get('gba'))
+                                          payload_cache=payload_cache, associations=associations.get('gba'),
+                                          skip_fields=skip_fields.get('gba'))
     stats = plan['hash_cache']
     print(f"Payload hashes: {stats['hits']} reused; {stats['hashed']} freshly calculated", flush=True)
     if plan['associations']:

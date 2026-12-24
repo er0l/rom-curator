@@ -118,3 +118,9 @@ reconciliation:
       Jonny Moseley Mad Trix (USA, Europe) (En,Fr,De,Es,It).zip: Jonny Moseley Mad
         Trix (USA) (En,Fr,De,Es,It).zip
       Sonic the Hedgehog - Genesis (USA).zip: Sonic The Hedgehog - Genesis (USA).zip
+  # Device metadata says Panasonic for both fields; hold these unverified values.
+  skip_fields:
+    gba:
+      Jonny Moseley Mad Trix (USA, Europe) (En,Fr,De,Es,It).zip:
+        - developer
+        - publisher

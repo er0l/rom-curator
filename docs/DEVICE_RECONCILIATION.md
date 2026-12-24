@@ -68,6 +68,22 @@ symlinks. Associations whose card entry is absent are listed as
 The shipped Odroid profile includes the three reviewed Castlevania, Jonny Moseley
 and Sonic Genesis associations. Review new variants before adding more.
 
+Matching ROM bytes does not establish that scraped text is factually correct.
+To hold suspect fields for one card game, use `reconciliation.skip_fields`:
+
+```yaml
+reconciliation:
+  skip_fields:
+    gba:
+      "Jonny Moseley Mad Trix (USA, Europe) (En,Fr,De,Es,It).zip": [developer, publisher]
+```
+
+These exclusions apply to incoming text fields only. Source values remain visible
+under `skipped_fields` in the report; existing NAS values are preserved. The
+Odroid profile holds the card's unverified Panasonic values for that game.
+Remove an exclusion only after reviewing or correcting the source metadata.
+
+
 ## Reusing verified payload hashes
 
 Successful ROM payload hashes persist between runs in
