@@ -51,10 +51,11 @@ Build the master catalog without changing ROMs or gamelists:
 ```bash
 ./romcurator inventory check
 ./romcurator inventory scan
-./romcurator inventory report
+./romcurator inventory status
 ```
 
 Use `inventory update` for later refreshes. Hashing is separate with `inventory verify`.
+Run `inventory` for usage, or `inventory status --help` for action parameters.
 MAME classification is available as `metadata import-arcade`.
 
 Or use the existing task workflows directly. They handle the required command order:

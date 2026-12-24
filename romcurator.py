@@ -59,6 +59,9 @@ DEFAULT_CONFIG = {
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+    if args.command == 'inventory' and args.inventory_action is None:
+        args.inventory_help()
+        return 0
 
     try:
         config = load_config(args.config)
@@ -122,7 +125,7 @@ def main(argv: list[str] | None = None) -> int:
                 from core.catalog import verify_catalog
                 if verify_catalog(config, systems=systems, rehash=args.rehash).get('errors'):
                     return 1
-            elif args.inventory_action in (None, 'report'):
+            elif args.inventory_action in ('status', 'report'):
                 from core.catalog import catalog_report
                 result = catalog_report(config, systems=systems)
                 if getattr(args, 'json', None):
@@ -437,20 +440,30 @@ def build_parser() -> argparse.ArgumentParser:
     import_arcade.add_argument("--xml", metavar="PATH", help="MAME XML/DAT path; otherwise use the MAME binary")
     import_arcade.add_argument("--version", metavar="NAME", help="Import a version-specific machine-name index")
     import_arcade.add_argument("--reset", action="store_true", help="Clear the imported table or selected version slice first")
-    inventory_parser = subparsers.add_parser("inventory", help="Show saved catalog report; scan, update, verify and inspect with subcommands")
+    inventory_parser = subparsers.add_parser(
+        "inventory", help="Inspect, scan, update and verify the master catalog",
+        description="Manage the master SQLite catalog. Choose an action; this help does not scan or change files.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="Examples:\n  %(prog)s status --systems gba\n  %(prog)s scan --systems gba\n  %(prog)s update --systems gba\n  %(prog)s verify --systems gba\n\nUse %(prog)s ACTION --help for that action's parameters.")
+    inventory_parser.set_defaults(inventory_help=inventory_parser.print_help)
     inventory_parser.add_argument("--systems", metavar="SYSTEM,...", help="Only these canonical systems, comma-separated (default: all systems)")
     inventory_actions = inventory_parser.add_subparsers(dest="inventory_action")
-    for action, description in (("scan", "Rebuild selected file/XML/media observations; preserve history and decisions"),
+    for action, description in (("status", "Read saved master catalog totals without scanning"),
+                                ("scan", "Rebuild selected file/XML/media observations; preserve history and decisions"),
                                 ("update", "Refresh observations, reusing unchanged XML and hashes"),
                                 ("verify", "Establish SHA-256 file hashes and game manifests; reuse current hashes"),
-                                ("report", "Read saved master catalog totals without scanning")):
-        child = inventory_actions.add_parser(action, help=description)
-        child.add_argument("--systems", metavar="SYSTEM,...", default=argparse.SUPPRESS, help="Only these canonical systems")
+                                ("report", "Alias for status: read saved master catalog totals")):
+        example = {'status': 'status --systems gba --json /tmp/gba-catalog.json',
+                   'report': 'report --systems gba', 'scan': 'scan --systems gba --verbose',
+                   'update': 'update --systems gba', 'verify': 'verify --systems gba'}[action]
+        child = inventory_actions.add_parser(action, help=description, description=description,
+            epilog='Example: romcurator inventory ' + example)
+        child.add_argument("--systems", metavar="SYSTEM,...", default=argparse.SUPPRESS, help="Only these canonical systems, comma-separated (default: all systems)")
         if action in ('scan', 'update'):
             child.add_argument("--verbose", action="store_true", help="Print each observed file")
         elif action == 'verify':
             child.add_argument("--rehash", action="store_true", help="Reread payload files even when a current hash is cached")
-        elif action == 'report':
+        elif action in ('status', 'report'):
             child.add_argument("--json", metavar="NEW_PATH", help="Also save report JSON; refuses an existing file")
     inventory_actions.add_parser("systems", help="Discover mapped, absent and unknown system folders")
     compare = inventory_actions.add_parser("compare", help="Compare discovered systems with a device profile")

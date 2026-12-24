@@ -13,7 +13,7 @@ stay in their existing folders. No library reorganization is needed to build it.
 ./romcurator inventory check
 ./romcurator inventory systems
 ./romcurator inventory scan
-./romcurator inventory
+./romcurator inventory status
 ```
 
 `scan` rebuilds observations, including existing gamelists and media references.
@@ -26,7 +26,7 @@ For ordinary refreshes, or a selected system:
 ./romcurator inventory update
 ./romcurator inventory update --systems switch
 ./romcurator inventory scan --systems gba,snes
-./romcurator inventory report --systems snes --json /tmp/snes-catalog.json
+./romcurator inventory status --systems snes --json /tmp/snes-catalog.json
 ./romcurator inventory compare odroidgosuper
 ```
 
@@ -36,16 +36,27 @@ and file hashes; directory timestamps alone cannot prove a subtree unchanged.
 `--verbose` to either to see each observed file.
 
 These inventory actions intentionally write SQLite without `--execute`: they
-observe the library and update its index. `report`, `systems`, `compare` and
+observe the library and update its index. `status`, `report`, `systems`, `compare` and
 `check` are read-only unless a report output is explicitly requested. JSON output
 must be a new file. Existing commands such as `report`, `scan-systems`,
 `compare-systems` and `mappings` remain available.
-Bare `inventory` now shows the saved catalog report, as does
-`inventory --systems snes`. It no longer starts a legacy scan. Use explicit
-`inventory scan` or `inventory update` to build or refresh observations. If no
-catalog exists, the report tells you to run `inventory scan`.
+Bare `inventory` shows usage help and examples without loading the library.
+Use `inventory status` to view saved observations, or explicit `inventory scan`
+and `inventory update` to build or refresh them. `inventory report` remains an
+alias for `inventory status`. If no catalog exists, status tells you to run
+`inventory scan`.
 
-`inventory report` displays tables with game and file counts, readable sizes,
+Every action has its own help with supported parameters:
+
+```bash
+./romcurator inventory
+./romcurator inventory status --help
+./romcurator inventory scan --help
+./romcurator inventory update --help
+./romcurator inventory verify --help
+```
+
+`inventory status` displays tables with game and file counts, readable sizes,
 images, videos and manuals for each system. A second table summarizes missing
 entries, text metadata, current verified hashes and XML media references.
 Issue counts use **each selected system's latest observation**, even when a more

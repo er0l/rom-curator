@@ -8,7 +8,7 @@ build and inspect the durable SQLite catalog:
 ```bash
 ./romcurator inventory scan
 ./romcurator inventory update --systems switch
-./romcurator inventory report
+./romcurator inventory status
 ./romcurator inventory verify --systems gba
 ```
 
@@ -31,8 +31,11 @@ adds extensions, regions, duplicate candidates and other breakdowns.
 Show the saved master catalog without scanning:
 
 ```bash
-python3 romcurator.py inventory
+python3 romcurator.py inventory status
 ```
+
+Bare `inventory` shows usage help. Use `inventory status --help` (or any other
+action followed by `--help`) to see the supported parameters.
 
 Build the catalog with `inventory scan`. For later refreshes, scope the update
 to one or more system folders without walking the entire archive:

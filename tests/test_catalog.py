@@ -209,7 +209,14 @@ class CatalogTests(unittest.TestCase):
         self.scan(systems=['snes'], update=True)
         self.assertEqual(catalog_report(self.config, ['snes'], progress=quiet)['issues_by_kind'], {})
 
-    def test_bare_inventory_reports_without_scanning_or_writing(self):
+    def test_bare_inventory_shows_help_without_loading_config_or_scanning(self):
+        with patch('romcurator.load_config', side_effect=AssertionError('Help must not load config')), \
+                redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(main(['inventory']), 0)
+        self.assertIn('usage:', output.getvalue())
+        self.assertIn('status --systems gba', output.getvalue())
+
+    def test_status_reports_without_scanning_or_writing(self):
         self.scan()
         config = self.root / 'config.yaml'
         config.write_text(yaml.safe_dump(self.config))
@@ -217,10 +224,27 @@ class CatalogTests(unittest.TestCase):
         with patch('core.catalog.run_catalog', side_effect=AssertionError('Must not scan')), \
                 patch('romcurator.run_inventory', side_effect=AssertionError('Must not scan')), \
                 redirect_stdout(io.StringIO()) as output:
-            self.assertEqual(main(['--config', str(config), 'inventory', '--systems', 'snes']), 0)
-            self.assertEqual(main(['--config', str(config), 'inventory']), 0)
+            self.assertEqual(main(['--config', str(config), 'inventory', 'status', '--systems', 'snes']), 0)
+            self.assertEqual(main(['--config', str(config), 'inventory', 'status']), 0)
         self.assertEqual(self.database.read_bytes(), before)
         self.assertIn('Saved observations', output.getvalue())
+
+    def test_inventory_action_help_lists_parameters_without_loading_config(self):
+        for action, options in {'status': ['--systems', '--json'],
+                                'report': ['--systems', '--json'],
+                                'scan': ['--systems', '--verbose'],
+                                'update': ['--systems', '--verbose'],
+                                'verify': ['--systems', '--rehash'],
+                                'check': ['--target', '--require-present'],
+                                'compare': ['name'], 'systems': ['--help']}.items():
+            with self.subTest(action=action), \
+                    patch('romcurator.load_config', side_effect=AssertionError('Help must not load config')), \
+                    redirect_stdout(io.StringIO()) as output:
+                with self.assertRaises(SystemExit) as exited:
+                    main(['inventory', action, '--help'])
+                self.assertEqual(exited.exception.code, 0)
+                for option in options:
+                    self.assertIn(option, output.getvalue())
 
     def test_cli_namespace_and_legacy_aliases(self):
         config = self.root / 'config.yaml'

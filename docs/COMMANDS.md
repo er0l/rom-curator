@@ -5,7 +5,8 @@
 All commands start with `python3 romcurator.py`. Use `--help` after a command for
 its complete argument list. The links below explain the workflows and examples.
 
-The master catalog commands are `inventory scan`, `update`, `verify`, `report`,
+Bare `inventory` shows usage and examples. Use `inventory ACTION --help` for
+supported parameters. The master catalog commands are `inventory status`, `scan`, `update`, `verify`, `report` (alias for `status`),
 `systems`, `check`, and `compare PROFILE`. They share the configured SQLite
 inventory database; scan/update/verify update index metadata, never ROM files.
 MAME classification is also available as `metadata import-arcade`.
@@ -30,7 +31,7 @@ They are also grouped under Menu > All tools by function. See the
 
 | Command | Purpose | Writes |
 | --- | --- | --- |
-| [`inventory`](INVENTORY.md) | Show saved catalog; use `scan`/`update` to refresh, optionally scoped with `--systems` | None for report; SQLite for scan/update |
+| [`inventory`](INVENTORY.md) | Show help; use `status` for saved catalog or `scan`/`update` to refresh, optionally scoped with `--systems` | None for status; SQLite for scan/update |
 | [`report`](INVENTORY.md) | Print library statistics | Timestamped report |
 | [`mappings`](SYSTEMS.md) | Print mappings; `--check-nas` checks actual folders and target naming; `--target unofficialos` selects another layout | None |
 | [`scan-systems`](SYSTEMS.md) | Discover folders not covered by the mappings | None; prints discovery results |

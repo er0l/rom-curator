@@ -19,7 +19,7 @@ No capabilities have been removed, but guided coverage is not yet complete.
 
 | Area | Tool | Coverage | Everyday route or remaining gap |
 | --- | --- | --- | --- |
-| Library and reports | `inventory` | Workflow | inventory scan/update/verify/report; systems/check/compare |
+| Library and reports | `inventory` | Workflow | inventory shows help; inventory status/scan/update/verify; systems/check/compare |
 | Library and reports | `report` | Menu | inventory report for the master catalog; legacy report retains the detailed ROM breakdown |
 | Library and reports | `curate-report` | Advanced | Original CLI; no guided curation-report form yet |
 | Library and reports | `romm-sync` | Workflow | library refresh |
