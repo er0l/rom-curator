@@ -46,7 +46,7 @@ Each system is transferred with its own rsync call:
 ```
 rsync --files-from=snes.files /mnt/storage/roms/snes/ <dest>/snes/
 rsync --files-from=arcade.files /mnt/storage/roms/arcade/ <dest>/mame/
-rsync --files-from=mame2003-plus.files /mnt/storage/roms/arcade/mame2003-plus/ <dest>/mame/
+rsync --files-from=mame2003-plus.files /mnt/storage/roms/mame2003-plus/ <dest>/mame/
 ```
 
 The destination defaults to `rsync.dest` in the profile yaml — set it once,

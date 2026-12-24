@@ -144,16 +144,21 @@ fanarts/{stem}.png            → <fanart>
 flyer/{stem}.png              → <fanart>
 ```
 
-**Subpath systems** (e.g. `mame2003-plus` with `nas: arcade/mame2003-plus`):
+**Legacy subpath systems** (for example the former `nas: arcade/mame2003-plus`):
 Media and `gamelist.xml` are read/written in the **parent** folder (`arcade/`)
 per Batocera convention. ROM `<path>` entries are prefixed with the subfolder
 name (e.g. `./mame2003-plus/1942.zip`), so both arcade and mame2003-plus
 entries coexist in one `arcade/gamelist.xml`.
 
-ROMM metadata is fetched correctly for subpath systems: when the parent folder
-is `arcade/`, gen-gamelist also matches `romm_roms` rows with
+The legacy resolver for a shared `arcade/` root also matches `romm_roms` rows with
 `canonical_system='arcade'`, so mame2003-plus ROMs receive the same ROMM
 descriptions, ratings, and other metadata as standard arcade ROMs.
+
+The current MAME2003-plus mapping is the separate top-level `mame2003-plus/`
+folder. It uses that folder's gamelist and local media. Moving the ROM directory
+does not automatically move old XML entries or shared assets; review/migrate
+those separately before applying enrichment. Inventory scanning itself never
+rewrites them.
 
 Existing XML text takes priority. For missing fields, source priority is:
 

@@ -295,11 +295,15 @@ Inspect definitions without inspecting the filesystem:
 and `--require-present` require `--check-nas` on the mappings action. The shorter
 `check` action already selects that mode.
 
-NAS paths may include a mapped child such as `arcade/mame2003-plus`.
-Parent scanning skips that child's files to avoid duplicate ownership. Batocera
-routes the arcade parent and child to shared `mame`; UnofficialOS routes them to
-shared `arcade`. Selected entries merge into one output gamelist; conflicting
-ROM/media destination paths stop device sync.
+NAS paths can include explicitly mapped children; parent scanning skips their
+files to avoid duplicate ownership. The current `mame2003-plus` mapping uses its
+own top-level folder alongside `arcade`, preserving the two ROMset collections.
+Batocera routes both to shared `mame`; UnofficialOS routes them to shared
+`arcade`. Profiles should select the intended collection. Selected entries merge
+into one output gamelist; conflicting ROM/media destination paths stop sync.
+Hidden `.arcade/` runtime archives are excluded from catalog scanning. A folder
+move does not rewrite gamelist paths or migrate shared media; the scan reports
+the observations and preserves old catalog history.
 
 | Setting | Purpose |
 | --- | --- |

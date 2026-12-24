@@ -39,7 +39,7 @@ it never moves or renames the source folders.
 | neogeocd | neogeocd | neocd |
 | supergrafx | supergrafx | sgfx |
 | scummvm | scummvm | games |
-| arcade / arcade/mame2003-plus | mame (shared) | arcade (shared) |
+| arcade / mame2003-plus | mame (shared) | arcade (shared) |
 | cps1 / cps2 / cps3 | fbneo (shared) | cps1 / cps2 / cps3 |
 
 Shared destinations produce one filtered gamelist in `device sync`. Conflicting
@@ -63,6 +63,7 @@ export. Explicitly requesting it with `device sync --systems` produces an error.
     inventory.sqlite              inventory and cached ROMM metadata
     reports/
   .exports/                       generated manifests, not a ROM system
+  .arcade/                        emulator runtime/configuration archives; ignored
   snes/
     Chrono Trigger (USA).sfc
     gamelist.xml
@@ -81,13 +82,14 @@ export. Explicitly requesting it with `device sync --systems` produces an error.
     manuals/
     gamelist.xml
   arcade/
-    <parent arcade ROMs>
-    mame2003-plus/                 separately mapped nested system
-      <child ROMs>
-    images/                       shared media root for parent and child
+    <MAME 2016 collection>
+    images/
     videos/
     manuals/
-    gamelist.xml                  shared XML; child paths include subfolder
+    gamelist.xml
+  mame2003-plus/
+    <separate MAME2003-plus collection for the handheld>
+    <collection media and gamelist after reviewed migration>
 ```
 
 The configured database, reports, exports and recycle-bin paths take precedence
@@ -99,8 +101,10 @@ have no mapping, configure `scan.exclude_system_folders` explicitly for this che
 and system discovery. Do not invent game system mappings to suppress failures.
 
 Keep existing game folder structures, playlists and multi-disc launchers. A game's
-supporting data directories are not extra systems. Nested system roots must be
-explicitly mapped, as `mame2003-plus: {nas: arcade/mame2003-plus}` is today.
+supporting data directories are not extra systems. MAME2003-plus now has its own
+top-level mapping: `mame2003-plus: {nas: mame2003-plus}`. Nested system roots
+remain supported when explicitly mapped. Moving ROMs does not migrate old
+entries/media from `arcade/gamelist.xml`; review those references separately.
 
 ## Media and gamelists
 
@@ -216,7 +220,7 @@ Keep it synchronized with `mappings/systems.yaml`; the mapping tests check this.
 | `lowresnx` | `lowresnx/` |
 | `lynx` | `lynx/` |
 | `macintosh` | `macintosh/` |
-| `mame2003-plus` | `arcade/mame2003-plus/` |
+| `mame2003-plus` | `mame2003-plus/` |
 | `mastersystem` | `mastersystem/` |
 | `megacd` | `megacd/` |
 | `megadrive` | `megadrive/` |
