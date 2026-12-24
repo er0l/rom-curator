@@ -57,6 +57,8 @@ class PayloadHashCache:
                 self.connection.execute('CREATE TABLE IF NOT EXISTS payloads ('
                                         'path TEXT PRIMARY KEY, version TEXT NOT NULL, '
                                         'fingerprint TEXT NOT NULL, sha256 TEXT NOT NULL)')
+                self.connection.execute('CREATE TABLE IF NOT EXISTS payload_sizes ('
+                                        'path TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, bytes INTEGER NOT NULL)')
                 self.connection.commit()
             except (OSError, sqlite3.Error) as exc:
                 self._disable(exc)
@@ -109,6 +111,37 @@ class PayloadHashCache:
             except sqlite3.Error as exc:
                 self._disable(exc)
         return result
+
+    def payload_size(self, path: Path, compute: Callable[[Path], int]) -> int:
+        """Reuse validated GBA member sizes without repeated NAS ZIP seeks.
+
+        Call after a successful payload digest; this is an observation cache,
+        never independent proof of readable or unchanged contents.
+        """
+        path = path.absolute()
+        before = _fingerprint(path)
+        if self.connection is not None and not self.rehash:
+            try:
+                row = self.connection.execute(
+                    'SELECT bytes FROM payload_sizes WHERE path=? AND fingerprint=?',
+                    (str(path), before)).fetchone()
+                if row and type(row[0]) is int and row[0] > 0:
+                    if _fingerprint(path) != before:
+                        raise ValueError(f'ROM changed during size cache lookup: {path}')
+                    return row[0]
+            except sqlite3.Error as exc:
+                self._disable(exc)
+        size = compute(path)
+        if _fingerprint(path) != before:
+            raise ValueError(f'ROM changed while observing payload size: {path}')
+        if self.connection is not None:
+            try:
+                self.connection.execute('INSERT OR REPLACE INTO payload_sizes VALUES (?, ?, ?)',
+                                        (str(path), before, size))
+                self.connection.commit()
+            except sqlite3.Error as exc:
+                self._disable(exc)
+        return size
 
     def summary(self) -> dict:
         return {'path': str(self.path) if self.path else None, 'hits': self.hits,

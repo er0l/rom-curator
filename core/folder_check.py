@@ -123,17 +123,17 @@ def _print_result(result: FolderCheckResult, *, detail: bool, console) -> None:
         f"Source : {result.source}  ({src_total} files)",
         f"Target : {result.target}  ({tgt_total} files)",
         "",
-        f"  ✓  Already in target (same name + size) : {len(result.matched):>6}  — safe to delete from source",
-        f"  ⚠  Name match, different size           : {len(result.size_mismatch):>6}  — different ROM version, keep both",
-        f"  ✗  Not in target                        : {len(result.missing_from_target):>6}  — only in source",
+        f"  ✓  Already in target (same name + size) : {len(result.matched):>6}  — contents not verified",
+        f"  ⚠  Name match, different size           : {len(result.size_mismatch):>6}  — contents not verified",
+        f"  ✗  Not in target                        : {len(result.missing_from_target):>6}  — no matching filename",
         "",
     ]
 
     if result.matched:
         pct = 100 * len(result.matched) // src_total
-        lines.append(f"Safe to delete: {len(result.matched)} / {src_total} files ({pct}%)")
+        lines.append(f"Same name and size (unverified): {len(result.matched)} / {src_total} files ({pct}%)")
     if result.size_mismatch:
-        lines.append(f"Keep (CRC mismatch risk): {len(result.size_mismatch)} files")
+        lines.append(f"Different file sizes (unverified): {len(result.size_mismatch)} files")
     if result.missing_from_target:
         total_missing_size = sum(s for _, _, s in result.missing_from_target)
         lines.append(f"Missing from target: {len(result.missing_from_target)} files ({_fmt_size(total_missing_size)})")
@@ -147,7 +147,7 @@ def _print_result(result: FolderCheckResult, *, detail: bool, console) -> None:
     if detail or result.size_mismatch:
         if result.size_mismatch:
             _print_file_list(
-                "⚠  Size mismatches (different ROM version — do NOT overwrite)",
+                "⚠  Size mismatches (ROM contents not verified)",
                 [(name, src, src_sz, tgt, tgt_sz) for name, src, src_sz, tgt, tgt_sz in result.size_mismatch],
                 show_sizes=True,
                 console=console,
@@ -161,7 +161,7 @@ def _print_result(result: FolderCheckResult, *, detail: bool, console) -> None:
             )
         if detail and result.matched:
             _print_file_list(
-                "✓  Safe to delete from source",
+                "✓  Same name and size (ROM contents not verified)",
                 [(name, src, src_sz, tgt, tgt_sz) for name, src, src_sz, tgt, tgt_sz in result.matched],
                 show_sizes=False,
                 console=console,

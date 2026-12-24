@@ -151,6 +151,10 @@ Disc naming patterns recognised by the parser:
 
 ## Compare folders
 
+This is a filename/size observation, not payload verification. ZIP sizes may differ
+for identical ROMs. Matching sizes do not establish that a file is safe to delete.
+Use [GBA payload consolidation](IMPORT.md) for verified ROM identity and import plans.
+
 Compare a source folder against a target folder to identify which files are already present before consolidating or deleting. **Read-only — no database changes, no files moved.**
 
 ```bash

@@ -17,6 +17,7 @@ The guides below also cover individual compatibility tools.
 | Arrange the shared NAS library and media folders | [NAS layout catalog](NAS_LAYOUT.md) |
 | Choose games and systems for a device | [Device profiles](PROFILES.md) |
 | Preview a selection and build file lists | [Export manifests](EXPORTS.md) |
+| Consolidate GBA ROMs from a card into the master | [Incoming ROM import](IMPORT.md) |
 | Transfer ROMs or apply device curation back to the NAS | [Device transfer and curation](DEVICE_SYNC.md) |
 | Import descriptions, ratings and identification from ROMM | [ROMM metadata sync](ROMM_SYNC.md) |
 | Review the collection for cleanup candidates | [Curation reports](CURATION.md) |

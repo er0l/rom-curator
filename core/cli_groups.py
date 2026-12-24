@@ -65,7 +65,7 @@ def install_functional_groups(root: argparse._SubParsersAction) -> None:
     groups = {}
     for name, description, examples in (
         ('import', 'Compare incoming libraries and import missing metadata/media into the master. '
-         'Unmatched ROM copying and overwrite decisions are not implemented yet.',
+         'ROM payload import plans currently support GBA; metadata reconciliation supports other systems.',
          'compare --source /media/card/roms/gba --target /mnt/storage/roms/gba\n'
          'metadata --device odroidgosuper --systems gba --source /media/card/roms'),
         ('export', 'Plan and export master-library selections using device profiles. '
@@ -186,6 +186,25 @@ def install_functional_groups(root: argparse._SubParsersAction) -> None:
     for group in ('import', 'roms'):
         alias(group, 'compare', 'folder-check', 'Compare filenames and sizes in two folders (no payload verification or writes).',
               positional_options={'source': '--source', 'target': '--target'})
+
+    rom_import = groups['import'].add_parser('roms',
+        help='Audit GBA payloads and plan incoming copies/recovery; preview by default.',
+        description='Audit every supported GBA ROM in incoming and master folders. '
+        'Save a plan, then explicitly select additions and/or zero-filled master recovery. '
+        'Only GBA is supported initially; no metadata, device writes or deletion inference.')
+    rom_import.add_argument('--source', metavar='ROM_ROOT', help='Incoming ROM root containing gba/')
+    rom_import.add_argument('--target', metavar='ROM_ROOT', help='Master ROM root containing gba/ (default: configured master)')
+    rom_import.add_argument('--systems', help='Required preview scope: gba (other systems are not supported yet)')
+    rom_import.add_argument('--report', metavar='NEW_PLAN.json', help='Save a new preview plan outside both ROM roots')
+    rom_import.add_argument('--plan', metavar='PLAN.json', help='Show a saved plan; combine with --execute to apply selected actions')
+    hashes = rom_import.add_mutually_exclusive_group()
+    hashes.add_argument('--rehash', action='store_true', help='Force fresh payload hashing during preview')
+    hashes.add_argument('--no-hash-cache', action='store_true', help='Do not read/write the payload cache during preview')
+    rom_import.add_argument('--add-missing', action='store_true', help='With --plan --execute, copy proposed new payloads')
+    rom_import.add_argument('--recover-zero-filled', action='store_true', help='With --plan --execute, recycle zero-filled master copies and replace from incoming')
+    rom_import.add_argument('--execute', action='store_true', help='Apply explicitly selected actions from a saved, revalidated plan')
+    rom_import.add_argument('--result', metavar='NEW_RESULT.json', help='Execution journal path (default: unique file beside plan)')
+    rom_import.set_defaults(_dispatch_command='rom-import')
 
     # Saved status is deliberately separate from the filesystem-based metadata audit.
     status = groups['metadata'].add_parser('status', help='Show saved catalog metadata/media counts without scanning.',

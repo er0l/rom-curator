@@ -61,8 +61,9 @@ To consolidate device metadata and export a selection, start with previews:
 ./romcurator export sync --device odroidgosuper --systems gba --dest /media/card/roms
 ```
 
-Incoming metadata import fills gaps for matching ROMs; importing unmatched ROM
-files and resolving overwrite decisions remain future work. See the
+Incoming metadata import fills gaps for matching ROMs. [GBA ROM import](docs/IMPORT.md)
+plans missing-payload additions and zero-filled master recovery. Imports for other
+systems and general overwrite decisions remain future work. See the
 [consolidation workflow and current limits](docs/CLI.md).
 
 Or use the existing task workflows directly. They handle the required command order:

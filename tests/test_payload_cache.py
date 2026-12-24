@@ -95,6 +95,21 @@ class PayloadCacheTests(unittest.TestCase):
         warning.assert_called_once()
         self.assertEqual(self.compute.call_count, 2)
 
+    def test_payload_sizes_reuse_and_invalidate_with_file_identity(self):
+        compute_size = Mock(side_effect=lambda p: p.stat().st_size)
+        with PayloadHashCache(self.cache) as cache:
+            cache.digest(self.rom, self.compute)
+            self.assertEqual(cache.payload_size(self.rom, compute_size), 8)
+            self.assertEqual(cache.payload_size(self.rom, compute_size), 8)
+        self.assertEqual(compute_size.call_count, 1)
+        self.rom.write_bytes(b'new')
+        with PayloadHashCache(self.cache) as cache:
+            cache.digest(self.rom, self.compute)
+            self.assertEqual(cache.payload_size(self.rom, compute_size), 3)
+        with PayloadHashCache(self.cache, rehash=True) as cache:
+            self.assertEqual(cache.payload_size(self.rom, compute_size), 3)
+        self.assertEqual(compute_size.call_count, 3)
+
     def test_default_xdg_and_symlink_guard(self):
         with patch.dict(os.environ, {'XDG_CACHE_HOME': str(self.root)}):
             self.assertEqual(default_cache_path(), self.root / 'rom-curator/payload-hashes.sqlite')

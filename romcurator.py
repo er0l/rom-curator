@@ -297,6 +297,9 @@ def main(argv: list[str] | None = None) -> int:
             mappings = _load_configured_mappings(config)
             profiles = _load_configured_profiles(config)
             run_compare_systems(config, args.name, mappings=mappings, profiles=profiles)
+        elif args.command == "rom-import":
+            from core.rom_import import run_import
+            return 0 if run_import(config, args) else 1
         elif args.command == "folder-check":
             from core.folder_check import run_folder_check, ROM_EXTENSIONS
             exts = frozenset(args.ext.lower().split(",")) if args.ext else ROM_EXTENSIONS

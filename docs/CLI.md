@@ -18,7 +18,7 @@ lists its supported parameters. Help does not load the library or start work:
 | Group | Actions | Purpose |
 | --- | --- | --- |
 | `inventory` | `status`, `scan`, `update`, `verify`, `systems`, `check`, `compare`, `details`, `mappings` | Saved catalog, file observations, hashes and folder mapping checks |
-| `import` | `compare`, `metadata`, `review-deletions` | Inspect incoming folders, bring back missing metadata/media, or review legacy device deletions |
+| `import` | `roms`, `compare`, `metadata`, `review-deletions` | Plan GBA payload consolidation, bring back missing metadata/media, or review legacy device deletions |
 | `export` | `plan`, `sync`, `build`, `refresh`, `transfer` | Select games and distribute them using a device profile |
 | `metadata` | `status`, `audit`, `enrich`, `cleanup-gamelist`, `refresh`, `import-arcade`, `import-compat`, `arcade-report`, `rename-media`, `normalize-media`, `clean-media` | Inspect, consolidate and maintain metadata and media |
 | `device` | `list`, `show`, `add-systems`, `remove-systems`, `sync`, `review` | Inspect/edit profiles and use existing device workflows |
@@ -33,7 +33,9 @@ current local media/XML.
 
 Start with [Inventory: first catalog and later updates](INVENTORY.md#first-catalog-and-later-updates).
 
-Compare a device system folder with the master. This comparison uses filenames
+Start with [GBA ROM consolidation](IMPORT.md#gba-rom-consolidation) to identify identical payloads, propose additions and recover zero-filled master copies.
+
+For a quick observation, compare a device system folder with the master. This comparison uses filenames
 and sizes; it does not verify payload identity or account for layout routing:
 
 ```bash
@@ -62,9 +64,9 @@ unmatched ROMs, overwrite existing values, infer deletions or write to the card.
 The hash cache and JSON report may be written during a preview. A device profile
 is required; `--source` alone does not supply target layout information.
 
-General ROM import from arbitrary folders, overwrite decisions and a complete
-two-way baseline remain future work. This command remapping does not implement
-those features. The current incoming-media workflow expects media accessible
+ROM payload import is available for GBA through [`import roms`](IMPORT.md).
+Other systems, general overwrite decisions and a complete two-way baseline
+remain future work. The current incoming-media workflow expects media accessible
 through the source ROM tree and gamelist; separate ES-DE media roots are not
 handled by this import action.
 

@@ -8,6 +8,10 @@ never executes a tool. Every original tool also has a functional CLI route below
 the original command remains available. See [functional commands](CLI.md) for
 group help, parameters and the consolidation workflow.
 
+The additional [`import roms`](IMPORT.md) CLI workflow audits GBA payloads and
+applies explicitly selected additions or zero-filled master recovery from a saved
+plan. It is not yet exposed through the guided menu.
+
 Coverage describes the ordinary task, not every flag:
 
 - **Workflow**: handled by a task-level workflow; specialist overrides may remain advanced.
