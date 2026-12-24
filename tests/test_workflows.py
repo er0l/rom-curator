@@ -480,7 +480,7 @@ class WorkflowTests(unittest.TestCase):
         from core.tool_catalog import TOOL_GROUPS
         parser = build_parser()
         sub = next(action for action in parser._actions if isinstance(action, argparse._SubParsersAction))
-        expected = set(sub.choices) - {"status", "menu", "library", "media", "device"}
+        expected = set(sub.choices) - {"status", "menu", "library", "media", "metadata", "device"}
         mapped = [tool.command for tools in TOOL_GROUPS.values() for tool in tools]
         self.assertEqual(len(mapped), len(set(mapped)))
         self.assertEqual(set(mapped), expected)

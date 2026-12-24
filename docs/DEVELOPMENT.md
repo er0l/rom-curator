@@ -78,3 +78,11 @@ exclusions. Ordinary device sync applies those exclusions before export selectio
 and refuses registered unresolved/preserved variants. Review receipts are separate
 from a full bidirectional baseline. Tests use isolated trees and mock card identity;
 no live ROM changes are needed to validate the workflow.
+
+
+Master observations live in [core/catalog.py](../core/catalog.py). Additive
+`catalog_*` tables share the existing SQLite database; per-system savepoints
+preserve earlier observations on failure. Scan/update refresh legacy ROM-file
+rows for compatibility, while ROMM/MAME caches are preserved. Stored-file hashes
+and game manifests are separate from normalized GBA payload-cache identities.
+See [master catalog](MASTER_CATALOG.md) for schema, scope and failure semantics.

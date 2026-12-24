@@ -108,8 +108,42 @@ def main(argv: list[str] | None = None) -> int:
                     success = sync_device(config, args.name, _parse_systems(args.systems), execute=args.execute,
                                           dest=args.dest, media_dest=args.media_dest, gamelists_dest=args.gamelists_dest)
             return 0 if success else 1
-        if args.command == "inventory":
-            run_inventory(config, systems=_parse_systems(getattr(args, "systems", None)), mappings=_load_configured_mappings(config))
+        if args.command == "metadata":
+            from core.arcade import run_arcade_import
+            run_arcade_import(config, xml_path=args.xml, reset=args.reset, version=args.version)
+        elif args.command == "inventory":
+            systems = _parse_systems(args.systems)
+            if args.inventory_action in ('scan', 'update'):
+                from core.catalog import run_catalog
+                result = run_catalog(config, systems=systems, update=args.inventory_action == 'update', verbose=args.verbose)
+                if result['status'] != 'complete':
+                    return 1
+            elif args.inventory_action == 'verify':
+                from core.catalog import verify_catalog
+                if verify_catalog(config, systems=systems, rehash=args.rehash).get('errors'):
+                    return 1
+            elif args.inventory_action == 'report':
+                from core.catalog import catalog_report
+                result = catalog_report(config, systems=systems)
+                if args.json:
+                    import json
+                    output = Path(args.json).expanduser()
+                    with output.open('x') as handle:
+                        json.dump(result, handle, indent=2)
+                    print(f'Saved catalog report: {output}')
+            elif args.inventory_action == 'systems':
+                from core.system_sync import run_scan_systems
+                run_scan_systems(config, mappings=_load_configured_mappings(config))
+            elif args.inventory_action == 'compare':
+                from core.system_sync import run_compare_systems
+                run_compare_systems(config, args.name, mappings=_load_configured_mappings(config), profiles=_load_configured_profiles(config))
+            elif args.inventory_action == 'check':
+                issues = run_mappings(config, check_nas=True, require_present=args.require_present, target=args.target)
+                if any(issue.level == 'error' for issue in issues):
+                    return 1
+            else:
+                # Compatibility: the original inventory invocation keeps its behavior.
+                run_inventory(config, systems=systems, mappings=_load_configured_mappings(config))
         elif args.command == "report":
             run_report(config, mappings=_load_configured_mappings(config), systems=_parse_systems(getattr(args, "systems", None)))
         elif args.command == "arcade-analyze":
@@ -331,7 +365,7 @@ class CuratorParser(argparse.ArgumentParser):
         if getattr(self, "workflow_root", False) and not getattr(self, "show_advanced", False):
             sub = next(action for action in self._actions if isinstance(action, argparse._SubParsersAction))
             original = sub._choices_actions
-            sub._choices_actions = [action for action in original if action.dest in {"status", "library", "media", "device", "menu"}]
+            sub._choices_actions = [action for action in original if action.dest in {"status", "inventory", "metadata", "library", "media", "device", "menu"}]
             try:
                 return super().format_help()
             finally:
@@ -400,8 +434,33 @@ def build_parser() -> argparse.ArgumentParser:
     payload_mode = device_sync.add_mutually_exclusive_group()
     payload_mode.add_argument("--rehash", action="store_true", help="With --reconcile, reread all matched ROM payloads and refresh cached hashes")
     payload_mode.add_argument("--no-hash-cache", action="store_true", help="With --reconcile, hash directly without reading or writing the persistent cache")
-    inventory_parser = subparsers.add_parser("inventory", help="Scan ROM archive into SQLite inventory")
+    metadata = subparsers.add_parser("metadata", help="Import and manage catalog metadata")
+    metadata_actions = metadata.add_subparsers(dest="metadata_action", required=True)
+    import_arcade = metadata_actions.add_parser("import-arcade", help="Import MAME XML/DAT classification (not ROM files)")
+    import_arcade.add_argument("--xml", metavar="PATH", help="MAME XML/DAT path; otherwise use the MAME binary")
+    import_arcade.add_argument("--version", metavar="NAME", help="Import a version-specific machine-name index")
+    import_arcade.add_argument("--reset", action="store_true", help="Clear the imported table or selected version slice first")
+    inventory_parser = subparsers.add_parser("inventory", help="Build, update, verify and inspect the master SQLite catalog")
     inventory_parser.add_argument("--systems", metavar="SYSTEM,...", help="Only scan these system folders, comma-separated  (default: full archive)")
+    inventory_actions = inventory_parser.add_subparsers(dest="inventory_action")
+    for action, description in (("scan", "Rebuild selected file/XML/media observations; preserve history and decisions"),
+                                ("update", "Refresh observations, reusing unchanged XML and hashes"),
+                                ("verify", "Establish SHA-256 file hashes and game manifests; reuse current hashes"),
+                                ("report", "Read saved master catalog totals without scanning")):
+        child = inventory_actions.add_parser(action, help=description)
+        child.add_argument("--systems", metavar="SYSTEM,...", default=argparse.SUPPRESS, help="Only these canonical systems")
+        if action in ('scan', 'update'):
+            child.add_argument("--verbose", action="store_true", help="Print each observed file")
+        elif action == 'verify':
+            child.add_argument("--rehash", action="store_true", help="Reread payload files even when a current hash is cached")
+        elif action == 'report':
+            child.add_argument("--json", metavar="NEW_PATH", help="Also save report JSON; refuses an existing file")
+    inventory_actions.add_parser("systems", help="Discover mapped, absent and unknown system folders")
+    compare = inventory_actions.add_parser("compare", help="Compare discovered systems with a device profile")
+    compare.add_argument("name", help="Device profile")
+    check = inventory_actions.add_parser("check", help="Validate master mappings and device folder routes (read-only)")
+    check.add_argument("--target", help="Target layout to inspect")
+    check.add_argument("--require-present", action="store_true", help="Fail for absent mapped systems as well")
     report_parser = subparsers.add_parser("report", help="Print inventory report and save timestamped file")
     report_parser.add_argument("--reports", metavar="DIR", help="Directory to save timestamped report file")
     report_parser.add_argument("--systems", metavar="SYSTEM,...", help="Only report on these systems, comma-separated  e.g. switch,ps3")

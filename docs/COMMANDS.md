@@ -5,6 +5,12 @@
 All commands start with `python3 romcurator.py`. Use `--help` after a command for
 its complete argument list. The links below explain the workflows and examples.
 
+The master catalog commands are `inventory scan`, `update`, `verify`, `report`,
+`systems`, `check`, and `compare PROFILE`. They share the configured SQLite
+inventory database; scan/update/verify update index metadata, never ROM files.
+MAME classification is also available as `metadata import-arcade`.
+See [master catalog contents and commands](MASTER_CATALOG.md).
+
 ## Everyday workflows
 
 | Command | Purpose | Writes |

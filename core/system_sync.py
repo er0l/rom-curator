@@ -71,9 +71,10 @@ def run_scan_systems(
         if isinstance(raw, list):
             exclude_list = [str(e) for e in raw]
 
-    known_with_folder    = sorted(s for s in mappings if s in existing_folders)
-    known_without_folder = sorted(s for s in mappings if s not in existing_folders)
-    unknown_folders      = sorted(f for f in existing_folders if f not in mappings)
+    known_with_folder    = sorted(s for s, meta in mappings.items() if (roms_root / str(meta['nas'])).is_dir())
+    known_without_folder = sorted(set(mappings) - set(known_with_folder))
+    known_roots = {Path(str(meta['nas'])).parts[0] for meta in mappings.values()}
+    unknown_folders      = sorted(existing_folders - known_roots)
 
     _print(console, f"\nSystem Scan: {roms_root}")
     if exclude_list:
@@ -133,13 +134,13 @@ def run_compare_systems(
     )
 
     # Only consider systems known to mappings for the comparison
-    known_present = {s for s in mappings if s in existing_folders}
+    known_present = {s for s, meta in mappings.items() if (roms_root / str(meta['nas'])).is_dir()}
 
     included      = sorted(known_present & current_include)
     not_included  = sorted(known_present - current_include)
     missing       = sorted(
         s for s in current_include
-        if s in mappings and s not in existing_folders
+        if s in mappings and s not in known_present
     )
 
     _print(console, f"\nCompare systems — profile: {profile_name}")

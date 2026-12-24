@@ -16,15 +16,15 @@ class Tool:
 # specialist flags remain on the individual command.
 TOOL_GROUPS: dict[str, tuple[Tool, ...]] = {
     "Library and reports": (
-        Tool("inventory", "Index ROM files", "library refresh", "Workflow"),
-        Tool("report", "Inventory totals and detailed breakdowns", "Startup/status summary; Maintenance > inventory report for the full saved report", "Menu"),
+        Tool("inventory", "Build/update/verify the master catalog", "inventory scan/update/verify/report; systems/check/compare", "Workflow"),
+        Tool("report", "Inventory totals and detailed breakdowns", "inventory report for the master catalog; legacy report retains the detailed ROM breakdown", "Menu"),
         Tool("curate-report", "Low-value candidates and top-rated games", "Original CLI; no guided curation-report form yet"),
         Tool("romm-sync", "Import cached ROMM metadata", "library refresh", "Workflow"),
     ),
     "Systems and device settings": (
-        Tool("mappings", "System mappings and NAS folder validation", "Status validates definitions; --check-nas remains an advanced tool"),
-        Tool("scan-systems", "Discover known, missing and unknown folders", "Original CLI; no guided discovery form yet"),
-        Tool("compare-systems", "Compare library systems with a profile", "Original CLI; no guided comparison form yet"),
+        Tool("mappings", "System mappings and NAS folder validation", "inventory check; original mappings flags remain available"),
+        Tool("scan-systems", "Discover known, missing and unknown folders", "inventory systems"),
+        Tool("compare-systems", "Compare library systems with a profile", "inventory compare PROFILE"),
         Tool("profiles", "List and validate device profiles", "Status shows validation and destinations; full profile list remains advanced"),
         Tool("profile", "Inspect one device profile", "Original CLI; no guided profile inspector yet"),
         Tool("profile-add", "Add systems to a saved profile", "Original CLI; no guided profile editor yet"),
@@ -55,7 +55,7 @@ TOOL_GROUPS: dict[str, tuple[Tool, ...]] = {
         Tool("folder-check", "Compare filenames and sizes across folders", "Original CLI; no guided folder comparison form yet"),
     ),
     "Arcade and compatibility": (
-        Tool("arcade-import", "Import MAME XML/DAT classification", "Original CLI; no guided import form yet"),
+        Tool("arcade-import", "Import MAME XML/DAT classification", "metadata import-arcade; original command remains an alias"),
         Tool("arcade-analyze", "Report arcade classification and controls", "Original CLI; no guided analysis form yet"),
         Tool("dat-check", "Compare a ROM folder with MAME DATs", "Original CLI; no guided DAT comparison form yet"),
         Tool("compat-import", "Import hardware compatibility spreadsheets", "Original CLI; no guided compatibility import form yet"),

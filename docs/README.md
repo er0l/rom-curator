@@ -11,7 +11,7 @@ task commands. The guides below also cover individual advanced tools.
 | I want to… | Read |
 | --- | --- |
 | Configure NAS paths, local overrides or credentials | [Configuration](CONFIGURATION.md) |
-| Index ROMs and inspect sizes, regions or duplicates | [Inventory and reports](INVENTORY.md) |
+| Build the master catalog and inspect ROMs, metadata, media references or hashes | [Master catalog](MASTER_CATALOG.md) · [Legacy reports](INVENTORY.md) |
 | Check folder mappings or discover systems | [Systems and discovery](SYSTEMS.md) |
 | Arrange the shared NAS library and media folders | [NAS layout catalog](NAS_LAYOUT.md) |
 | Choose games and systems for a device | [Device profiles](PROFILES.md) |

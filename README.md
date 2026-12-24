@@ -15,7 +15,7 @@ shows a read-only inventory overview and readiness status before the menu.
 
 | Module | Function | Guide |
 | --- | --- | --- |
-| Inventory | Index ROMs in SQLite, parse filename tags and report on the library | [Inventory and reports](docs/INVENTORY.md) |
+| Inventory | Build/update the master SQLite catalog: ROMs, bundles, XML metadata, media references and hashes | [Master catalog](docs/MASTER_CATALOG.md) · [Legacy reports](docs/INVENTORY.md) |
 | Systems | Map NAS folders to canonical systems and device layouts; check missing mappings | [Systems](docs/SYSTEMS.md) · [NAS layout](docs/NAS_LAYOUT.md) |
 | Profiles | Select systems, regions and games for each device | [Device profiles](docs/PROFILES.md) |
 | Exports | Generate selection manifests without duplicating ROM data | [Export manifests](docs/EXPORTS.md) |
@@ -46,7 +46,18 @@ Open the guided menu:
 ./romcurator
 ```
 
-Or use the same workflows directly. They handle the required command order:
+Build the master catalog without changing ROMs or gamelists:
+
+```bash
+./romcurator inventory check
+./romcurator inventory scan
+./romcurator inventory report
+```
+
+Use `inventory update` for later refreshes. Hashing is separate with `inventory verify`.
+MAME classification is available as `metadata import-arcade`.
+
+Or use the existing task workflows directly. They handle the required command order:
 
 ```bash
 ./romcurator status

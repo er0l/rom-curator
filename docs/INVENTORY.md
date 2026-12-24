@@ -2,7 +2,18 @@
 
 [Documentation index](README.md) · [Project overview](../README.md)
 
-Start here to index a library and inspect it without changing ROM files.
+Start with the [master catalog guide](MASTER_CATALOG.md). The grouped commands
+build and inspect the durable SQLite catalog:
+
+```bash
+./romcurator inventory scan
+./romcurator inventory update --systems switch
+./romcurator inventory report
+./romcurator inventory verify --systems gba
+```
+
+The sections below describe the retained legacy index/report commands. They do
+not include the new catalog's media references, XML snapshots or hash history.
 
 Startup and `status` show a compact, read-only inventory report (totals and largest
 systems) without generating a report file. The detailed `report` command below

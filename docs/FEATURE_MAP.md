@@ -19,13 +19,13 @@ No capabilities have been removed, but guided coverage is not yet complete.
 
 | Area | Tool | Coverage | Everyday route or remaining gap |
 | --- | --- | --- | --- |
-| Library and reports | `inventory` | Workflow | library refresh |
-| Library and reports | `report` | Menu | Startup/status summary; Maintenance > inventory report for the full saved report |
+| Library and reports | `inventory` | Workflow | inventory scan/update/verify/report; systems/check/compare |
+| Library and reports | `report` | Menu | inventory report for the master catalog; legacy report retains the detailed ROM breakdown |
 | Library and reports | `curate-report` | Advanced | Original CLI; no guided curation-report form yet |
 | Library and reports | `romm-sync` | Workflow | library refresh |
-| Systems and device settings | `mappings` | Advanced | Status validates definitions; --check-nas remains an advanced tool |
-| Systems and device settings | `scan-systems` | Advanced | Original CLI; no guided discovery form yet |
-| Systems and device settings | `compare-systems` | Advanced | Original CLI; no guided comparison form yet |
+| Systems and device settings | `mappings` | Advanced | inventory check; original mappings flags remain available |
+| Systems and device settings | `scan-systems` | Advanced | inventory systems |
+| Systems and device settings | `compare-systems` | Advanced | inventory compare PROFILE |
 | Systems and device settings | `profiles` | Advanced | Status shows validation and destinations; full profile list remains advanced |
 | Systems and device settings | `profile` | Advanced | Original CLI; no guided profile inspector yet |
 | Systems and device settings | `profile-add` | Advanced | Original CLI; no guided profile editor yet |
@@ -48,7 +48,7 @@ No capabilities have been removed, but guided coverage is not yet complete.
 | Archive tools | `zip-check` | Advanced | Original CLI; no guided ZIP inspection form yet |
 | Archive tools | `gen-m3u` | Menu | Maintenance > multi-disc playlists |
 | Archive tools | `folder-check` | Advanced | Original CLI; no guided folder comparison form yet |
-| Arcade and compatibility | `arcade-import` | Advanced | Original CLI; no guided import form yet |
+| Arcade and compatibility | `arcade-import` | Advanced | metadata import-arcade; original command remains an alias |
 | Arcade and compatibility | `arcade-analyze` | Advanced | Original CLI; no guided analysis form yet |
 | Arcade and compatibility | `dat-check` | Advanced | Original CLI; no guided DAT comparison form yet |
 | Arcade and compatibility | `compat-import` | Advanced | Original CLI; no guided compatibility import form yet |
