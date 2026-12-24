@@ -56,6 +56,7 @@ CREATE TABLE IF NOT EXISTS catalog_games (
 CREATE TABLE IF NOT EXISTS catalog_game_files (
  system TEXT, game_path TEXT, file_path TEXT, role TEXT,
  PRIMARY KEY(system,game_path,file_path));
+CREATE INDEX IF NOT EXISTS catalog_game_file_lookup ON catalog_game_files(file_path);
 CREATE TABLE IF NOT EXISTS catalog_xml (
  system TEXT, source_path TEXT, sha256 TEXT, fingerprint TEXT,
  sanitized_xml TEXT, run_id INTEGER,
@@ -68,9 +69,11 @@ CREATE TABLE IF NOT EXISTS catalog_media (
  system TEXT, game_path TEXT, field TEXT, source_path TEXT,
  value TEXT, asset_path TEXT, status TEXT, current INTEGER, run_id INTEGER,
  PRIMARY KEY(system,game_path,field,source_path));
+CREATE INDEX IF NOT EXISTS catalog_media_asset_lookup ON catalog_media(asset_path,current);
 CREATE TABLE IF NOT EXISTS catalog_issues (
  id INTEGER PRIMARY KEY, run_id INTEGER, system TEXT, path TEXT,
  kind TEXT, message TEXT);
+CREATE INDEX IF NOT EXISTS catalog_issue_run_lookup ON catalog_issues(run_id,system);
 CREATE TABLE IF NOT EXISTS catalog_hashes (
  id INTEGER PRIMARY KEY, run_id INTEGER, path TEXT, fingerprint TEXT,
  algorithm TEXT, sha256 TEXT, verified_at TEXT);
@@ -205,6 +208,8 @@ def _system(db, run, system, meta, root, mappings, excluded, *, update, progress
     files = _walk(root, nas, system, mappings, excluded, progress, verbose=verbose,
                   issue=lambda path, kind, message: _issue(c, run, system, path, kind, message))
     previous = {r['path']: r['fingerprint'] for r in c.execute('SELECT path,fingerprint FROM catalog_files WHERE system=?', (system,))}
+    media_cache = {(r['asset_path'], r['field']): r['status'] for r in c.execute(
+        'SELECT asset_path,field,status FROM catalog_media WHERE system=? AND current=1', (system,))} if update else {}
     games, xml_entries, media_paths = {}, [], set()
     metadata_errors = 0
     last_progress = monotonic()
@@ -362,7 +367,11 @@ def _system(db, run, system, meta, root, mappings, excluded, *, update, progress
                     continue
                 status = 'missing'
                 if asset.is_file() and not _personal(asset.relative_to(root)):
-                    status = 'linked' if valid_media(asset, field) else 'invalid'
+                    cached_status = media_cache.get((asset_key, field))
+                    if cached_status in ('linked', 'invalid') and asset_key in files and previous.get(asset_key) == files[asset_key]['fp']:
+                        status = cached_status
+                    else:
+                        status = 'linked' if valid_media(asset, field) else 'invalid'
                 c.execute('INSERT OR REPLACE INTO catalog_media VALUES(?,?,?,?,?,?,?,?,?)',
                           (system, key, field, source, value, asset_key, status, 1, run))
             else:

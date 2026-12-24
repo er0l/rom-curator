@@ -249,6 +249,15 @@ class CatalogTests(unittest.TestCase):
         members = {r['file_path'] for r in self.query("SELECT file_path FROM catalog_game_files WHERE system='dos'")}
         self.assertEqual(members, {'dos/Folder/run.exe', 'dos/Folder/data.bin'})
 
+    def test_update_reuses_only_unchanged_media_validation(self):
+        self.scan()
+        with patch('core.catalog.valid_media', side_effect=AssertionError('Media validation should be reused')):
+            self.scan(update=True)
+        image = self.master / 'snes/images/Game-image.png'
+        image.write_bytes(b'<html>not an image anymore</html>')
+        self.scan(update=True)
+        self.assertEqual(self.query('SELECT status FROM catalog_media')[0]['status'], 'invalid')
+
 
 if __name__ == '__main__':
     unittest.main()
