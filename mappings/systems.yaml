@@ -10,6 +10,12 @@
 3ds:
   nas: 3ds
 
+# Adventure Game Studio collection observed on the master. Export routes and
+# device compatibility are intentionally unspecified until verified separately.
+ags:
+  nas: ags
+  folder_based: true
+
 alg:
   nas: alg
 
