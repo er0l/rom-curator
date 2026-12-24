@@ -5,6 +5,25 @@
 All commands start with `python3 romcurator.py`. Use `--help` after a command for
 its complete argument list. The links below explain the workflows and examples.
 
+Start with the [functional command guide](CLI.md). Bare `inventory`, `import`,
+`export`, `metadata`, `device`, `scrape` or `roms` prints that group's help;
+`GROUP ACTION --help` lists supported parameters without starting work.
+
+| Task | Command |
+| --- | --- |
+| Inspect the saved catalog | `inventory status --systems gba` |
+| Compare incoming and master folders | `import compare --source PATH --target PATH` |
+| Import missing metadata/media for matching ROMs | `import metadata --device PROFILE --systems gba --source PATH` |
+| Preview device selection | `export plan --device PROFILE --systems gba` |
+| Export the selection and frontend files | `export sync --device PROFILE --systems gba --dest PATH` |
+| Link local media and fill remaining ROMM gaps | `metadata enrich --systems gba` |
+| Look up missing resources | `scrape fetch --systems gba --lookup` |
+| Inspect duplicate ROM candidates | `roms dedup --system gba` |
+
+ROM copying from arbitrary incoming folders and profile-free exports are not
+implemented by the command remapping. See the guide for current limits and
+write behavior. All original commands below remain compatibility routes.
+
 Bare `inventory` shows usage and examples. Use `inventory ACTION --help` for
 supported parameters. The master catalog commands are `inventory status`, `scan`, `update`, `verify`, `report` (alias for `status`),
 `systems`, `check`, and `compare PROFILE`. They share the configured SQLite

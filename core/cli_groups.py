@@ -1,0 +1,200 @@
+"""Functional CLI routes sharing the existing tools and their safety controls."""
+
+from __future__ import annotations
+
+import argparse
+import copy
+
+
+# One canonical grouped route for each original tool. Used by help/documentation.
+TOOL_ROUTES = {
+    'report': 'inventory details',
+    'curate-report': 'roms curate',
+    'romm-sync': 'metadata refresh',
+    'mappings': 'inventory mappings',
+    'scan-systems': 'inventory systems',
+    'compare-systems': 'inventory compare PROFILE',
+    'profiles': 'device list',
+    'profile': 'device show --device PROFILE',
+    'profile-add': 'device add-systems --device PROFILE --systems SYSTEMS',
+    'profile-remove': 'device remove-systems --device PROFILE --systems SYSTEMS',
+    'media-report': 'metadata audit',
+    'scrape-media': 'scrape fetch',
+    'fetch-media': 'scrape fetch-romm',
+    'cleanup-gamelist': 'metadata cleanup-gamelist',
+    'gen-gamelist': 'metadata enrich',
+    'rename-media': 'metadata rename-media',
+    'normalize-media': 'metadata normalize-media',
+    'clean-media': 'metadata clean-media',
+    'explain': 'export plan --device PROFILE',
+    'build': 'export build --device PROFILE',
+    'sync': 'export refresh --device PROFILE',
+    'rom-rsync': 'export transfer --device PROFILE',
+    'nas-curate': 'import review-deletions --device PROFILE',
+    'zip-roms': 'roms zip',
+    'dedup-roms': 'roms dedup',
+    'zip-check': 'roms check-zips',
+    'gen-m3u': 'roms playlists',
+    'folder-check': 'roms compare --source PATH --target PATH',
+    'arcade-import': 'metadata import-arcade',
+    'arcade-analyze': 'metadata arcade-report',
+    'dat-check': 'roms check-dat',
+    'compat-import': 'metadata import-compat',
+}
+
+
+def _actions(parser: argparse.ArgumentParser) -> argparse._SubParsersAction:
+    return next(a for a in parser._actions if isinstance(a, argparse._SubParsersAction))
+
+
+def _group_help(parser: argparse.ArgumentParser, action_dest: str) -> None:
+    """Allow a group name alone to print help before configuration is loaded."""
+    _actions(parser).required = False
+    if not parser.epilog:
+        parser.epilog = "Use %(prog)s ACTION --help for that action's supported parameters."
+    parser.set_defaults(_group_help=parser.print_help, _group_action_dest=action_dest)
+
+
+def install_functional_groups(root: argparse._SubParsersAction) -> None:
+    """Add grouped aliases after all original parsers have been registered.
+
+    Copies isolate argument renaming from compatibility commands and preserve
+    types, choices, mutually exclusive flags and execution defaults.
+    """
+    sources = dict(root.choices)
+    groups = {}
+    for name, description, examples in (
+        ('import', 'Compare incoming libraries and import missing metadata/media into the master. '
+         'Unmatched ROM copying and overwrite decisions are not implemented yet.',
+         'compare --source /media/card/roms/gba --target /mnt/storage/roms/gba\n'
+         'metadata --device odroidgosuper --systems gba --source /media/card/roms'),
+        ('export', 'Plan and export master-library selections using device profiles. '
+         'Preview is the default; use --execute to apply an action.',
+         'plan --device odroidgosuper --systems gba\n'
+         'sync --device odroidgosuper --systems gba --dest /media/card/roms'),
+        ('scrape', 'Fetch missing metadata and media through the configured provider. '
+         'Preview is the default; ROMM is the primary provider.',
+         'fetch --systems gba --lookup\nfetch --systems gba --execute'),
+        ('roms', 'Inspect and maintain ROM files. Mutating tools preview by default; '
+         'read each action help before using --execute.',
+         'check-zips --systems gba\ndedup --system gba\nplaylists --systems psx'),
+    ):
+        parser = root.add_parser(name, help=description.partition('. ')[0], description=description,
+            formatter_class=argparse.RawDescriptionHelpFormatter,
+            epilog='Examples:\n' + '\n'.join('  romcurator ' + name + ' ' + e for e in examples.splitlines())
+                   + '\n\nUse romcurator ' + name + ' ACTION --help for supported parameters.')
+        actions = parser.add_subparsers(dest='group_action')
+        _group_help(parser, 'group_action')
+        groups[name] = actions
+    for name, dest in (('metadata', 'metadata_action'), ('device', 'action'),
+                       ('library', 'action'), ('media', 'action'), ('inventory', 'inventory_action')):
+        parser = sources[name]
+        _group_help(parser, dest)
+        groups[name] = _actions(parser)
+
+    def alias(group: str, action: str, source: str, description: str, *,
+              template=None, positional_options=None, option_names=None,
+              omit=(), defaults=None, dispatch_action=None) -> argparse.ArgumentParser:
+        parent = copy.deepcopy(template or sources[source])
+        # Drop inherited help; the child receives its own action-specific help.
+        for arg in list(parent._actions):
+            if arg.dest == 'help' or arg.dest in omit or arg.dest in (positional_options or {}):
+                parent._remove_action(arg)
+                for section in parent._action_groups:
+                    if arg in section._group_actions:
+                        section._group_actions.remove(arg)
+                for mutex in parent._mutually_exclusive_groups:
+                    if arg in mutex._group_actions:
+                        mutex._group_actions.remove(arg)
+                for option in arg.option_strings:
+                    parent._option_string_actions.pop(option, None)
+        for old, new in (option_names or {}).items():
+            arg = parent._option_string_actions.pop(old)
+            arg.option_strings = [new if opt == old else opt for opt in arg.option_strings]
+            parent._option_string_actions[new] = arg
+        child = groups[group].add_parser(action, parents=[parent], help=description,
+            description=description, epilog=f'Use romcurator {group} to see other actions.')
+        for dest, option in (positional_options or {}).items():
+            child.add_argument(option, dest=dest, required=True,
+                               metavar='PROFILE' if option == '--device' else 'VALUE',
+                               help='Saved device profile' if option == '--device' else 'Required ' + dest.replace('_', ' '))
+        child.set_defaults(_dispatch_command=source, **(defaults or {}))
+        if dispatch_action:
+            child.set_defaults(_dispatch_action=dispatch_action)
+        return child
+
+    for group, action, source, description in (
+        ('metadata', 'audit', 'media-report', 'Inspect local media and XML references; optionally save a detailed report.'),
+        ('metadata', 'enrich', 'gen-gamelist', 'Add ROM entries, link local media and fetch remaining ROMM gaps; preview by default.'),
+        ('metadata', 'cleanup-gamelist', 'cleanup-gamelist', 'Consolidate duplicate XML entries, preserving useful values and reviewing conflicts.'),
+        ('metadata', 'refresh', 'romm-sync', 'Refresh the saved ROMM metadata cache; writes SQLite, not ROM files.'),
+        ('metadata', 'rename-media', 'rename-media', 'Preview media filename alignment; use --execute to rename.'),
+        ('metadata', 'normalize-media', 'normalize-media', 'Preview media folder/naming normalization; use --execute to apply.'),
+        ('metadata', 'clean-media', 'clean-media', 'Preview media cleanup; use --execute to recycle selected files.'),
+        ('metadata', 'import-compat', 'compat-import', 'Import compatibility spreadsheets into mapping YAML files.'),
+        ('metadata', 'arcade-report', 'arcade-analyze', 'Report cached arcade classification; saves a timestamped report.'),
+        ('scrape', 'fetch', 'scrape-media', 'Look up or fetch missing media/text through ROMM (default); preview unless --execute.'),
+        ('scrape', 'fetch-romm', 'fetch-media', 'Fetch selected media directly from the ROMM cache; preview unless --execute.'),
+        ('roms', 'zip', 'zip-roms', 'Preview compression of eligible ROM files; use --execute to apply.'),
+        ('roms', 'dedup', 'dedup-roms', 'Preview duplicate variants for recycling; use --execute to apply.'),
+        ('roms', 'check-zips', 'zip-check', 'Inspect archive contents against system extension rules.'),
+        ('roms', 'playlists', 'gen-m3u', 'Preview multi-disc playlists; use --execute to write.'),
+        ('roms', 'curate', 'curate-report', 'Report low-value candidates or top-rated games; saves a timestamped report.'),
+        ('roms', 'check-dat', 'dat-check', 'Compare a ROM folder against MAME DAT files.'),
+        ('inventory', 'details', 'report', 'Detailed legacy inventory breakdown; saves a timestamped report.'),
+        ('inventory', 'mappings', 'mappings', 'Show mappings and optionally validate NAS and target folder names.'),
+        ('device', 'list', 'profiles', 'List and validate configured device profiles.'),
+    ):
+        alias(group, action, source, description)
+    for action, source in (('show', 'profile'), ('add-systems', 'profile-add'), ('remove-systems', 'profile-remove')):
+        options = {'name': '--device'}
+        if source != 'profile':
+            options['systems'] = '--systems'
+        alias('device', action, source, 'Inspect a device profile.' if source == 'profile'
+              else 'Update systems in a saved device profile (writes the profile YAML).', positional_options=options)
+    for action, source in (('plan', 'explain'), ('build', 'build'), ('refresh', 'sync'), ('transfer', 'rom-rsync')):
+        alias('export', action, source,
+              {'plan': 'Explain profile selection without writing files.',
+               'build': 'Preview or build a local selection manifest and export tree.',
+               'refresh': 'Preview or refresh an existing local export; legacy pruning requires explicit flags.',
+               'transfer': 'Transfer an existing profile selection; preview unless --execute.'}[action],
+              positional_options={'profile' if source == 'rom-rsync' else 'name': '--device'})
+    sync = _actions(sources['device']).choices['sync']
+    outgoing = alias('export', 'sync', 'device', 'Refresh inventory, select games, prepare frontend files and transfer; preview unless --execute.',
+          template=sync, positional_options={'name': '--device'}, dispatch_action='sync',
+          omit=('reconcile', 'reconcile_report', 'rehash', 'no_hash_cache', 'verbose'),
+          defaults=dict(reconcile=False, reconcile_report=None, rehash=False, no_hash_cache=False, verbose=False))
+    incoming = alias('import', 'metadata', 'device', 'Verify matching ROMs and fill missing master metadata/media from a device. '
+          'No unmatched ROM copies, overwrites, device writes or deletions; preview unless --execute.',
+          template=sync, positional_options={'name': '--device'}, option_names={'--dest': '--source', '--reconcile-report': '--report'},
+          omit=('reconcile', 'media_dest', 'gamelists_dest'), dispatch_action='sync',
+          defaults=dict(reconcile=True, media_dest=None, gamelists_dest=None))
+    incoming._option_string_actions['--source'].metavar = 'PATH'
+    incoming._option_string_actions['--source'].help = 'Incoming device ROM root (default: profile rsync.dest)'
+    incoming._option_string_actions['--systems'].help = 'Canonical systems, comma-separated (default: device profile systems)'
+    incoming._option_string_actions['--execute'].help = 'Import missing master metadata/media (default: preview)'
+    outgoing._option_string_actions['--execute'].help = 'Apply selection, frontend preparation and device transfer (default: preview)'
+    for flag in ('--verbose', '--rehash', '--no-hash-cache'):
+        arg = incoming._option_string_actions[flag]
+        arg.help = arg.help.replace('With --reconcile, ', '')
+    alias('import', 'review-deletions', 'nas-curate', 'Legacy manifest-based deletion review. '
+          'Execution prompts before recycling master ROMs; this does not import new ROMs.',
+          positional_options={'profile': '--device'})
+    for group in ('import', 'roms'):
+        alias(group, 'compare', 'folder-check', 'Compare filenames and sizes in two folders (no payload verification or writes).',
+              positional_options={'source': '--source', 'target': '--target'})
+
+    # Saved status is deliberately separate from the filesystem-based metadata audit.
+    status = groups['metadata'].add_parser('status', help='Show saved catalog metadata/media counts without scanning.',
+        description='Show saved catalog observations; no filesystem scan or provider requests.')
+    status.add_argument('--systems', help='Canonical systems, comma-separated (default: all systems)')
+    status.add_argument('--json', metavar='NEW_PATH', help='Also save JSON; refuses an existing file')
+    status.set_defaults(_dispatch_command='inventory', inventory_action='status')
+
+
+def dispatch_grouped_args(args: argparse.Namespace) -> None:
+    """Route aliases to the existing dispatcher after group help is handled."""
+    if hasattr(args, '_dispatch_command'):
+        args.command = args._dispatch_command
+    if hasattr(args, '_dispatch_action'):
+        args.action = args._dispatch_action

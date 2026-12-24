@@ -1,0 +1,132 @@
+# Functional commands
+
+[Documentation index](README.md) · [Complete tool map](FEATURE_MAP.md)
+
+The configured master library is the source of truth. ROMs and scraped metadata
+are in scope; BIOS, saves and play history remain separate.
+
+Every command group shows help when typed alone. An action followed by `--help`
+lists its supported parameters. Help does not load the library or start work:
+
+```bash
+./romcurator inventory
+./romcurator import
+./romcurator export sync --help
+./romcurator metadata enrich --help
+```
+
+| Group | Actions | Purpose |
+| --- | --- | --- |
+| `inventory` | `status`, `scan`, `update`, `verify`, `systems`, `check`, `compare`, `details`, `mappings` | Saved catalog, file observations, hashes and folder mapping checks |
+| `import` | `compare`, `metadata`, `review-deletions` | Inspect incoming folders, bring back missing metadata/media, or review legacy device deletions |
+| `export` | `plan`, `sync`, `build`, `refresh`, `transfer` | Select games and distribute them using a device profile |
+| `metadata` | `status`, `audit`, `enrich`, `cleanup-gamelist`, `refresh`, `import-arcade`, `import-compat`, `arcade-report`, `rename-media`, `normalize-media`, `clean-media` | Inspect, consolidate and maintain metadata and media |
+| `device` | `list`, `show`, `add-systems`, `remove-systems`, `sync`, `review` | Inspect/edit profiles and use existing device workflows |
+| `scrape` | `fetch`, `fetch-romm` | Look up and fetch missing resources, primarily from ROMM |
+| `roms` | `zip`, `dedup`, `check-zips`, `playlists`, `curate`, `compare`, `check-dat` | Inspect and maintain ROM payload files |
+
+`inventory status` and `metadata status` read saved catalog observations.
+`metadata audit` inspects current local media/XML. `inventory report` is an alias
+for `inventory status`; `inventory details` is the original detailed ROM report.
+
+## Consolidation workflow
+
+Build the catalog once, then refresh observations as needed:
+
+```bash
+./romcurator inventory scan
+./romcurator inventory status --systems gba
+./romcurator inventory update --systems gba
+```
+
+Compare a device system folder with the master. This comparison uses filenames
+and sizes; it does not verify payload identity or account for layout routing:
+
+```bash
+./romcurator import compare \
+  --source /run/media/erol/STORAGE/games-internal/roms/gba \
+  --target /mnt/storage/roms/gba --detail
+```
+
+Import missing metadata/media for verified matching ROMs using the device's
+profile and target layout. Start with a preview and inspect its JSON report:
+
+```bash
+./romcurator import metadata --device odroidgosuper --systems gba \
+  --source /run/media/erol/STORAGE/games-internal/roms \
+  --report /tmp/gba-import-preview.json --verbose
+
+./romcurator import metadata --device odroidgosuper --systems gba \
+  --source /run/media/erol/STORAGE/games-internal/roms \
+  --report /tmp/gba-import-applied.json --verbose --execute
+```
+
+Use a new report filename for every run. This is the existing reconciliation
+workflow under a clearer name. It fills missing master values and assets;
+conflicting values and personal fields remain for review. It does not copy
+unmatched ROMs, overwrite existing values, infer deletions or write to the card.
+The hash cache and JSON report may be written during a preview. A device profile
+is required; `--source` alone does not supply target layout information.
+
+General ROM import from arbitrary folders, overwrite decisions and a complete
+two-way baseline remain future work. This command remapping does not implement
+those features. The current incoming-media workflow expects media accessible
+through the source ROM tree and gamelist; separate ES-DE media roots are not
+handled by this import action.
+
+After importing useful device metadata, fill remaining gaps and update XML:
+
+```bash
+./romcurator metadata enrich --systems gba
+./romcurator metadata enrich --systems gba --execute
+./romcurator inventory update --systems gba
+./romcurator metadata status --systems gba
+```
+
+Enrichment preserves existing XML, adds unlisted ROMs, resolves local media and
+cached text first, then fetches remaining gaps through ROMM. Add `--offline` to
+use local files/cache only. For resource lookup without enrichment:
+
+```bash
+./romcurator scrape fetch --systems gba --lookup
+```
+
+Plan and export a device selection:
+
+```bash
+./romcurator export plan --device odroidgosuper --systems gba
+./romcurator export sync --device odroidgosuper --systems gba \
+  --dest /run/media/erol/STORAGE/games-internal/roms
+./romcurator export sync --device odroidgosuper --systems gba \
+  --dest /run/media/erol/STORAGE/games-internal/roms --execute
+```
+
+Omit `--systems` to use all systems selected by that profile. `--dest` overrides
+the profile destination. The existing ES-DE `--media-dest` and
+`--gamelists-dest` options are available for exports. Arbitrary exports without
+a device profile are not added by this remapping.
+
+`export sync` runs the full workflow, including inventory refresh and frontend
+preparation. `export build`/`refresh` manage the legacy local export and manifest;
+`export transfer` transfers an existing selection. These are distinct actions,
+not required extra steps after `export sync`.
+
+## Compatibility and write behavior
+
+All original commands remain callable, including `gen-gamelist`, `scrape-media`,
+`dedup-roms`, `build`, `rom-rsync` and `device sync PROFILE --reconcile`.
+Existing `library refresh` and `media complete` routes also remain supported;
+their group names now show help without an action. `--advanced-help` lists the
+compatibility commands. See the [complete mapping](FEATURE_MAP.md).
+
+Grouped aliases retain the original tool's arguments and execution behavior.
+For example `roms dedup` uses `--system`, whereas `metadata enrich` accepts
+comma-separated `--systems`. Grouped profile selection uses `--device PROFILE`;
+existing `device sync` and `device review` still accept a positional profile.
+
+Mutating file workflows preview by default and require `--execute`. Inventory
+scan/update/verify write the catalog when explicitly invoked. `metadata refresh`
+and classification imports write their cache/mapping data without `--execute`;
+`device add-systems` and `remove-systems` write profile YAML directly. Actions
+that generate report files say so in their help. No execution flags or deletion
+confirmation controls have been removed.

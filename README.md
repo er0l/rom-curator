@@ -8,7 +8,9 @@ The NAS keeps one library. Device profiles select games and translate system
 folder names for targets such as Batocera, UnofficialOS, EmuDeck/Steam Deck and R36S.
 
 For everyday use, open the guided menu with `./romcurator` after activating the
-virtual environment, or use the [three task workflows](docs/WORKFLOWS.md). Startup
+virtual environment, or use the [functional commands](docs/CLI.md): `inventory`,
+`import`, `export`, `metadata`, `device`, `scrape` and `roms`. Each group shows
+help when typed alone; `GROUP ACTION --help` lists supported parameters. Startup
 shows a read-only inventory overview and readiness status before the menu.
 
 ## What it does
@@ -57,6 +59,18 @@ Build the master catalog without changing ROMs or gamelists:
 Use `inventory update` for later refreshes. Hashing is separate with `inventory verify`.
 Run `inventory` for usage, or `inventory status --help` for action parameters.
 MAME classification is available as `metadata import-arcade`.
+
+To consolidate device metadata and export a selection, start with previews:
+
+```bash
+./romcurator import metadata --device odroidgosuper --systems gba --source /media/card/roms
+./romcurator metadata enrich --systems gba
+./romcurator export sync --device odroidgosuper --systems gba --dest /media/card/roms
+```
+
+Incoming metadata import fills gaps for matching ROMs; importing unmatched ROM
+files and resolving overwrite decisions remain future work. See the
+[consolidation workflow and current limits](docs/CLI.md).
 
 Or use the existing task workflows directly. They handle the required command order:
 

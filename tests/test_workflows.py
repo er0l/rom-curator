@@ -419,7 +419,8 @@ class WorkflowTests(unittest.TestCase):
     def test_help_promotes_workflows_and_preserves_advanced_tools(self):
         parser = build_parser()
         help_text = parser.format_help()
-        self.assertIn("library", help_text)
+        for group in ('inventory', 'import', 'export', 'metadata', 'roms', 'scrape', 'device'):
+            self.assertIn(group, help_text)
         self.assertNotIn("dedup-roms", help_text)
         parser.show_advanced = True
         self.assertIn("dedup-roms", parser.format_help())
@@ -480,7 +481,7 @@ class WorkflowTests(unittest.TestCase):
         from core.tool_catalog import TOOL_GROUPS
         parser = build_parser()
         sub = next(action for action in parser._actions if isinstance(action, argparse._SubParsersAction))
-        expected = set(sub.choices) - {"status", "menu", "library", "media", "metadata", "device"}
+        expected = set(sub.choices) - {"status", "menu", "library", "media", "metadata", "device", "import", "export", "roms", "scrape"}
         mapped = [tool.command for tools in TOOL_GROUPS.values() for tool in tools]
         self.assertEqual(len(mapped), len(set(mapped)))
         self.assertEqual(set(mapped), expected)

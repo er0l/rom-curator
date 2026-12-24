@@ -3,13 +3,15 @@
 [Project overview](../README.md) · [All commands](COMMANDS.md)
 
 Start with [getting started](GETTING_STARTED.md) for installation and a first
-run, then use [everyday workflows](WORKFLOWS.md) for the guided menu and the three
-task commands. The guides below also cover individual advanced tools.
+run, then use [functional commands](CLI.md) for grouped CLI help and the
+consolidation workflow, or [everyday workflows](WORKFLOWS.md) for the guided menu.
+The guides below also cover individual compatibility tools.
 
 ## Library and device workflows
 
 | I want to… | Read |
 | --- | --- |
+| Find a command by task, compare incoming data or export a device selection | [Functional commands](CLI.md) |
 | Configure NAS paths, local overrides or credentials | [Configuration](CONFIGURATION.md) |
 | Build the master catalog and inspect ROMs, metadata, media references or hashes | [Master catalog](MASTER_CATALOG.md) · [Legacy reports](INVENTORY.md) |
 | Check folder mappings or discover systems | [Systems and discovery](SYSTEMS.md) |

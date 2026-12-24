@@ -59,9 +59,11 @@ DEFAULT_CONFIG = {
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-    if args.command == 'inventory' and args.inventory_action is None:
-        args.inventory_help()
+    if hasattr(args, '_group_help') and getattr(args, args._group_action_dest) is None:
+        args._group_help()
         return 0
+    from core.cli_groups import dispatch_grouped_args
+    dispatch_grouped_args(args)
 
     try:
         config = load_config(args.config)
@@ -365,7 +367,9 @@ class CuratorParser(argparse.ArgumentParser):
         if getattr(self, "workflow_root", False) and not getattr(self, "show_advanced", False):
             sub = next(action for action in self._actions if isinstance(action, argparse._SubParsersAction))
             original = sub._choices_actions
-            sub._choices_actions = [action for action in original if action.dest in {"status", "inventory", "metadata", "library", "media", "device", "menu"}]
+            primary = ('inventory', 'import', 'export', 'metadata', 'device', 'scrape', 'roms', 'status', 'menu')
+            sub._choices_actions = sorted((action for action in original if action.dest in primary),
+                                         key=lambda action: primary.index(action.dest))
             try:
                 return super().format_help()
             finally:
@@ -374,7 +378,7 @@ class CuratorParser(argparse.ArgumentParser):
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = CuratorParser(description="Refresh your library, complete media, and update devices.",
+    parser = CuratorParser(description="Manage the master catalog, consolidate metadata, maintain ROMs and export to devices.",
                            epilog="Run without arguments for the guided menu. Existing tools: --advanced-help. Task workflows preview by default; use --execute to apply them. Advanced tools retain their documented write behavior.")
     parser.workflow_root = True
     parser.add_argument("--advanced-help", action="store_true", help="Show all individual tools and advanced commands")
@@ -392,7 +396,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--mappings", help="Override system mappings YAML path")
     parser.add_argument("--profiles", help="Override profiles directory")
 
-    subparsers = parser.add_subparsers(dest="command", metavar="COMMAND", title="workflows")
+    subparsers = parser.add_subparsers(dest="command", metavar="COMMAND", title="commands")
     subparsers.add_parser("status", help="Check library, metadata and device readiness (read-only)")
     subparsers.add_parser("menu", help="Open the guided terminal menu")
     library = subparsers.add_parser("library", help="Refresh the inventory and configured ROMM metadata")
@@ -445,7 +449,6 @@ def build_parser() -> argparse.ArgumentParser:
         description="Manage the master SQLite catalog. Choose an action; this help does not scan or change files.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="Examples:\n  %(prog)s status --systems gba\n  %(prog)s scan --systems gba\n  %(prog)s update --systems gba\n  %(prog)s verify --systems gba\n\nUse %(prog)s ACTION --help for that action's parameters.")
-    inventory_parser.set_defaults(inventory_help=inventory_parser.print_help)
     inventory_parser.add_argument("--systems", metavar="SYSTEM,...", help="Only these canonical systems, comma-separated (default: all systems)")
     inventory_actions = inventory_parser.add_subparsers(dest="inventory_action")
     for action, description in (("status", "Read saved master catalog totals without scanning"),
@@ -640,6 +643,8 @@ def build_parser() -> argparse.ArgumentParser:
     compat_import_parser.add_argument("--chip", default="rk3326", help="Chip identifier used to organise compat files (default: rk3326)")
     compat_import_parser.add_argument("--system", metavar="SYSTEM", help="Override system name (only valid when importing a single file)")
 
+    from core.cli_groups import install_functional_groups
+    install_functional_groups(subparsers)
     return parser
 
 

@@ -13,6 +13,7 @@ A map of the codebase and the checks to run when changing it.
 | Location | Responsibility |
 | --- | --- |
 | [romcurator.py](../romcurator.py) | CLI arguments, configuration and command dispatch; lazy imports for tools |
+| [core/cli_groups.py](../core/cli_groups.py) | Functional command groups, compatibility routes and argument normalization; copies existing parsers to preserve execution controls |
 | [core/](../core/) | Inventory scanning, SQLite storage, filename parsing, system mappings, profile selection, exports, ROMM, media and gamelist integration |
 | [tools/](../tools/) | Archive/media maintenance, reports, gamelist commands and device transfer workflows |
 | [mappings/systems.yaml](../mappings/systems.yaml) | Canonical systems, NAS folders, extension and folder rules |
@@ -45,7 +46,7 @@ python3 -m unittest discover -s tests
 For scanner and exporter work, use a small disposable ROM tree and isolated output paths:
 
 ```bash
-python3 romcurator.py --roms ./roms-test --database /tmp/curator-test.sqlite inventory
+python3 romcurator.py --roms ./roms-test --database /tmp/curator-test.sqlite inventory scan
 python3 romcurator.py --roms ./roms-test --database /tmp/curator-test.sqlite --exports /tmp/curator-exports explain r36s
 ```
 
