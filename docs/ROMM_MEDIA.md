@@ -60,7 +60,7 @@ Activate the virtual environment and ensure inventory is current:
 
 ```bash
 source .venv/bin/activate
-python3 romcurator.py inventory --systems snes
+python3 romcurator.py inventory update --systems snes
 python3 romcurator.py romm-sync
 
 # Local files and XML references only
@@ -135,7 +135,7 @@ requests or downloads:
 
 ```bash
 # Refresh inventory first if ROM files have changed
-python3 romcurator.py inventory --systems snes
+python3 romcurator.py inventory update --systems snes
 
 # Preview local XML integration, then apply it
 python3 romcurator.py gen-gamelist --systems snes

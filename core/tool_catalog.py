@@ -16,7 +16,7 @@ class Tool:
 # specialist flags remain on the individual command.
 TOOL_GROUPS: dict[str, tuple[Tool, ...]] = {
     "Library and reports": (
-        Tool("inventory", "Build/update/verify the master catalog", "inventory scan/update/verify/report; systems/check/compare", "Workflow"),
+        Tool("inventory", "Show saved master catalog; explicitly scan/update/verify", "inventory shows report; inventory scan/update/verify; systems/check/compare", "Workflow"),
         Tool("report", "Inventory totals and detailed breakdowns", "inventory report for the master catalog; legacy report retains the detailed ROM breakdown", "Menu"),
         Tool("curate-report", "Low-value candidates and top-rated games", "Original CLI; no guided curation-report form yet"),
         Tool("romm-sync", "Import cached ROMM metadata", "library refresh", "Workflow"),

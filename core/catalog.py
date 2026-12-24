@@ -481,15 +481,23 @@ def catalog_report(config: dict, systems=None, *, progress=print) -> dict:
         args = systems or []
         rows = c.execute('SELECT system,kind,status,count(*) n,sum(size) bytes FROM catalog_files' + scope + ' GROUP BY system,kind,status', args).fetchall()
         totals = Counter()
+        system_totals = {}
         for row in rows:
+            counts = system_totals.setdefault(row['system'], Counter())
             if row['status'] == 'present':
                 totals['files'] += row['n']
                 totals['bytes'] += row['bytes'] or 0
                 totals[row['kind']] += row['n']
+                counts['files'] += row['n']
+                counts['bytes'] += row['bytes'] or 0
+                counts[row['kind']] += row['n']
             else:
                 totals['missing_files'] += row['n']
-        for row in c.execute('SELECT status,count(*) n FROM catalog_games' + scope + ' GROUP BY status', args):
-            totals['game_entries_' + row['status']] = row['n']
+                counts['missing_files'] += row['n']
+        for row in c.execute('SELECT system,status,count(*) n FROM catalog_games' + scope + ' GROUP BY system,status', args):
+            key = 'game_entries_' + row['status']
+            totals[key] += row['n']
+            system_totals.setdefault(row['system'], Counter())[key] += row['n']
         clause = scope + (' AND ' if scope else ' WHERE ')
         totals['verified_file_hashes'] = c.execute('SELECT count(*) FROM catalog_files' + clause + "status='present' AND sha256 IS NOT NULL AND hash_fingerprint=fingerprint AND hash_algorithm=?", [*args, HASH_ALGORITHM]).fetchone()[0]
         totals['current_metadata_fields'] = c.execute('SELECT count(*) FROM catalog_metadata' + clause + 'current=1', args).fetchone()[0]
@@ -497,17 +505,22 @@ def catalog_report(config: dict, systems=None, *, progress=print) -> dict:
         systems_rows = [dict(r) for r in c.execute('SELECT * FROM catalog_systems' + scope + ' ORDER BY system', args)]
         last = c.execute('SELECT * FROM catalog_runs ORDER BY id DESC LIMIT 1').fetchone()
         result = {'database': str(database), 'totals': dict(totals), 'media_links': media,
-                  'systems': systems_rows, 'last_run': dict(last) if last else None}
+                  'systems': systems_rows, 'last_run': dict(last) if last else None,
+                  'system_totals': {name: dict(counts) for name, counts in system_totals.items()}}
         result['unreferenced_media_files'] = c.execute('SELECT count(*) FROM catalog_files f' + clause.replace('system', 'f.system') + "f.status='present' AND f.kind IN ('image','video','manual','media') AND NOT EXISTS (SELECT 1 FROM catalog_media m WHERE m.asset_path=f.path AND m.current=1)", args).fetchone()[0]
-        result['issues_by_kind'] = {r['kind']: r['n'] for r in c.execute('SELECT kind,count(*) n FROM catalog_issues WHERE run_id=? GROUP BY kind', (last['id'] if last else -1,))}
-    progress('Master catalog: ' + str(database), flush=True)
-    progress('Files and game entries are separate counts; entries are not deduplicated titles.', flush=True)
-    progress(', '.join(f'{k}={v:,}' for k, v in totals.items()), flush=True)
-    progress('XML media references: ' + ', '.join(f'{k}={v:,}' for k, v in media.items()), flush=True)
-    progress('Unreferenced media files (not proof of orphans): ' + str(result['unreferenced_media_files']), flush=True)
-    progress('Latest run issues: ' + json.dumps(result['issues_by_kind']), flush=True)
-    for row in systems_rows:
-        progress(f"  {row['system']}: {row['status']}", flush=True)
+        issue_scope = ' WHERE s.system IN (' + ','.join('?' for _ in systems) + ')' if systems else ''
+        result['issues_by_kind'] = {r['kind']: r['n'] for r in c.execute(
+            'SELECT i.kind,count(*) n FROM catalog_issues i JOIN catalog_systems s '
+            'ON s.system=i.system AND s.last_run=i.run_id' + issue_scope + ' GROUP BY i.kind', args)}
+        result['issue_scope'] = 'latest observation of each selected system'
+        # Library-wide issues (for example unmapped folders) have no system.
+        # Keep them separate and only show them for an unscoped report.
+        observation = c.execute("SELECT id FROM catalog_runs WHERE mode IN ('scan','update') ORDER BY id DESC LIMIT 1").fetchone()
+        result['library_issues_by_kind'] = {r['kind']: r['n'] for r in c.execute(
+            'SELECT kind,count(*) n FROM catalog_issues WHERE system IS NULL AND run_id=? GROUP BY kind',
+            (observation['id'],))} if not systems and observation else {}
+    from core.catalog_reporting import render_catalog_report
+    progress(render_catalog_report(result), flush=True)
     return result
 
 

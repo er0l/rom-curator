@@ -124,7 +124,7 @@ System files (`Thumbs.db`, `.DS_Store`, `gamelist.xml`, etc.) are always skipped
 Subpath systems (e.g. `--systems mame2003-plus`) resolve to the parent media
 folder (`arcade/`) automatically.
 
-Run `inventory --systems <system>` first to ensure the database is up to date
+Run `inventory update --systems <system>` first to ensure the database is up to date
 before executing, so recently added ROMs are not incorrectly flagged.
 
 ## Ownership and cleanup limits

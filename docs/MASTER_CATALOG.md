@@ -13,7 +13,7 @@ stay in their existing folders. No library reorganization is needed to build it.
 ./romcurator inventory check
 ./romcurator inventory systems
 ./romcurator inventory scan
-./romcurator inventory report
+./romcurator inventory
 ```
 
 `scan` rebuilds observations, including existing gamelists and media references.
@@ -38,10 +38,23 @@ and file hashes; directory timestamps alone cannot prove a subtree unchanged.
 These inventory actions intentionally write SQLite without `--execute`: they
 observe the library and update its index. `report`, `systems`, `compare` and
 `check` are read-only unless a report output is explicitly requested. JSON output
-must be a new file. Existing commands such as `inventory --systems snes`,
-`report`, `scan-systems`, `compare-systems` and `mappings` remain available.
-Bare `inventory` retains its original legacy-index behavior; use an explicit
-subcommand for the master catalog.
+must be a new file. Existing commands such as `report`, `scan-systems`,
+`compare-systems` and `mappings` remain available.
+Bare `inventory` now shows the saved catalog report, as does
+`inventory --systems snes`. It no longer starts a legacy scan. Use explicit
+`inventory scan` or `inventory update` to build or refresh observations. If no
+catalog exists, the report tells you to run `inventory scan`.
+
+`inventory report` displays tables with game and file counts, readable sizes,
+images, videos and manuals for each system. A second table summarizes missing
+entries, text metadata, current verified hashes and XML media references.
+Issue counts use **each selected system's latest observation**, even when a more
+recent scan covered other systems. Library-wide issues from the latest scan or
+update are shown separately only when no system filter is supplied. These are
+saved scan/update observations; reporting does not recheck files or run hashing.
+The JSON report retains integer byte counts and includes `system_totals` for
+further analysis. Unavailable systems with no saved files are summarized rather
+than listed individually.
 
 MAME metadata import now also has a functional command:
 

@@ -30,7 +30,7 @@ handles upstream scraping. The local tool downloads resources already available
 through ROMM; it does not trigger an upstream ROMM rescan.
 
 ```bash
-python3 romcurator.py inventory --systems snes
+python3 romcurator.py inventory update --systems snes
 python3 romcurator.py romm-sync
 python3 romcurator.py media-report --systems snes --details
 python3 romcurator.py scrape-media --systems snes --lookup

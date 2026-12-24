@@ -166,6 +166,62 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(result['media_links']['linked'], 1)
         self.assertEqual([s['system'] for s in result['systems']], ['snes'])
 
+    def test_catalog_report_formats_tables_and_keeps_numeric_json(self):
+        self.scan()
+        output = io.StringIO()
+        with redirect_stdout(output):
+            result = catalog_report(self.config, ['snes'])
+        rendered = output.getvalue()
+        self.assertIn('Systems', rendered)
+        self.assertIn('Images', rendered)
+        self.assertIn('Metadata and checks', rendered)
+        self.assertNotIn('files=', rendered)
+        self.assertIn('Size:', rendered)
+        self.assertIsInstance(result['totals']['bytes'], int)
+        self.assertEqual(result['system_totals']['snes']['files'], result['totals']['files'])
+        self.assertEqual(result['system_totals']['snes']['game_entries_present'], 2)
+        from core.catalog_reporting import render_catalog_report
+        result['database'] = '/tmp/[bold]literal[/bold].sqlite'
+        self.assertIn(result['database'], render_catalog_report(result))
+        with patch('core.catalog_reporting.Console', None):
+            plain = render_catalog_report(result)
+        self.assertIn('System', plain)
+        self.assertIn('snes', plain)
+        self.assertIn(' | ', plain)
+
+    def test_catalog_report_issues_use_latest_observation_per_selected_system(self):
+        xml = self.master / 'snes/gamelist.xml'
+        xml.write_text(xml.read_text().replace('</gameList>',
+            '<game><path>./Missing.sfc</path></game></gameList>'))
+        (self.master / 'unknown-system').mkdir()
+        self.scan()
+        (self.master / 'dos/gamelist.xml').write_text('<broken')
+        self.scan(systems=['dos'], update=True)
+        quiet = lambda *a, **k: None
+        report = catalog_report(self.config, ['snes'], progress=quiet)
+        self.assertEqual(report['issues_by_kind'], {'game_payload_missing': 1})
+        self.assertEqual(report['library_issues_by_kind'], {})
+        self.assertEqual(catalog_report(self.config, ['dos'], progress=quiet)['issues_by_kind'],
+                         {'gamelist_unreadable': 1})
+        self.assertEqual(catalog_report(self.config, progress=quiet)['issues_by_kind'],
+                         {'game_payload_missing': 1, 'gamelist_unreadable': 1})
+        xml.write_text('<gameList/>')
+        self.scan(systems=['snes'], update=True)
+        self.assertEqual(catalog_report(self.config, ['snes'], progress=quiet)['issues_by_kind'], {})
+
+    def test_bare_inventory_reports_without_scanning_or_writing(self):
+        self.scan()
+        config = self.root / 'config.yaml'
+        config.write_text(yaml.safe_dump(self.config))
+        before = self.database.read_bytes()
+        with patch('core.catalog.run_catalog', side_effect=AssertionError('Must not scan')), \
+                patch('romcurator.run_inventory', side_effect=AssertionError('Must not scan')), \
+                redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(main(['--config', str(config), 'inventory', '--systems', 'snes']), 0)
+            self.assertEqual(main(['--config', str(config), 'inventory']), 0)
+        self.assertEqual(self.database.read_bytes(), before)
+        self.assertIn('Saved observations', output.getvalue())
+
     def test_cli_namespace_and_legacy_aliases(self):
         config = self.root / 'config.yaml'
         config.write_text(yaml.safe_dump(self.config))

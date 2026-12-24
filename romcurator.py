@@ -122,10 +122,10 @@ def main(argv: list[str] | None = None) -> int:
                 from core.catalog import verify_catalog
                 if verify_catalog(config, systems=systems, rehash=args.rehash).get('errors'):
                     return 1
-            elif args.inventory_action == 'report':
+            elif args.inventory_action in (None, 'report'):
                 from core.catalog import catalog_report
                 result = catalog_report(config, systems=systems)
-                if args.json:
+                if getattr(args, 'json', None):
                     import json
                     output = Path(args.json).expanduser()
                     with output.open('x') as handle:
@@ -141,9 +141,6 @@ def main(argv: list[str] | None = None) -> int:
                 issues = run_mappings(config, check_nas=True, require_present=args.require_present, target=args.target)
                 if any(issue.level == 'error' for issue in issues):
                     return 1
-            else:
-                # Compatibility: the original inventory invocation keeps its behavior.
-                run_inventory(config, systems=systems, mappings=_load_configured_mappings(config))
         elif args.command == "report":
             run_report(config, mappings=_load_configured_mappings(config), systems=_parse_systems(getattr(args, "systems", None)))
         elif args.command == "arcade-analyze":
@@ -440,8 +437,8 @@ def build_parser() -> argparse.ArgumentParser:
     import_arcade.add_argument("--xml", metavar="PATH", help="MAME XML/DAT path; otherwise use the MAME binary")
     import_arcade.add_argument("--version", metavar="NAME", help="Import a version-specific machine-name index")
     import_arcade.add_argument("--reset", action="store_true", help="Clear the imported table or selected version slice first")
-    inventory_parser = subparsers.add_parser("inventory", help="Build, update, verify and inspect the master SQLite catalog")
-    inventory_parser.add_argument("--systems", metavar="SYSTEM,...", help="Only scan these system folders, comma-separated  (default: full archive)")
+    inventory_parser = subparsers.add_parser("inventory", help="Show saved catalog report; scan, update, verify and inspect with subcommands")
+    inventory_parser.add_argument("--systems", metavar="SYSTEM,...", help="Only these canonical systems, comma-separated (default: all systems)")
     inventory_actions = inventory_parser.add_subparsers(dest="inventory_action")
     for action, description in (("scan", "Rebuild selected file/XML/media observations; preserve history and decisions"),
                                 ("update", "Refresh observations, reusing unchanged XML and hashes"),

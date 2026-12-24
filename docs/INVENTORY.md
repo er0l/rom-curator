@@ -12,8 +12,9 @@ build and inspect the durable SQLite catalog:
 ./romcurator inventory verify --systems gba
 ```
 
-The sections below describe the retained legacy index/report commands. They do
-not include the new catalog's media references, XML snapshots or hash history.
+The sections below also explain the compatible ROM-file index and the retained
+legacy `report` command. The legacy report does not include the new catalog's
+media references, XML snapshots or hash history.
 
 Startup and `status` show a compact, read-only inventory report (totals and largest
 systems) without generating a report file. The detailed `report` command below
@@ -27,18 +28,18 @@ adds extensions, regions, duplicate candidates and other breakdowns.
 
 ## Inventory
 
-Run a streaming filesystem scan of the configured ROM archive:
+Show the saved master catalog without scanning:
 
 ```bash
 python3 romcurator.py inventory
 ```
 
-Scope the scan to one or more system folders to pick up changes quickly
-without walking the entire archive:
+Build the catalog with `inventory scan`. For later refreshes, scope the update
+to one or more system folders without walking the entire archive:
 
 ```bash
-python3 romcurator.py inventory --systems switch
-python3 romcurator.py inventory --systems gba,nes,snes
+python3 romcurator.py inventory update --systems switch
+python3 romcurator.py inventory update --systems gba,nes,snes
 ```
 
 When `--systems` is used, stale-row removal is also scoped to those folders

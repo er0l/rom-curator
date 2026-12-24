@@ -30,7 +30,7 @@ They are also grouped under Menu > All tools by function. See the
 
 | Command | Purpose | Writes |
 | --- | --- | --- |
-| [`inventory`](INVENTORY.md) | Index ROM files, optionally scoped with `--systems` | SQLite inventory |
+| [`inventory`](INVENTORY.md) | Show saved catalog; use `scan`/`update` to refresh, optionally scoped with `--systems` | None for report; SQLite for scan/update |
 | [`report`](INVENTORY.md) | Print library statistics | Timestamped report |
 | [`mappings`](SYSTEMS.md) | Print mappings; `--check-nas` checks actual folders and target naming; `--target unofficialos` selects another layout | None |
 | [`scan-systems`](SYSTEMS.md) | Discover folders not covered by the mappings | None; prints discovery results |
@@ -84,7 +84,7 @@ They are also grouped under Menu > All tools by function. See the
 Global path overrides precede the command:
 
 ```bash
-python3 romcurator.py --roms /mnt/storage/roms --database /tmp/curator.sqlite inventory --systems snes
+python3 romcurator.py --roms /mnt/storage/roms --database /tmp/curator.sqlite inventory update --systems snes
 python3 romcurator.py gen-gamelist --help
 ```
 
