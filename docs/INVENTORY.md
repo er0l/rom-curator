@@ -363,7 +363,13 @@ Partial/error scan or update runs return exit status 1.
 Run on the NAS for faster directory walks and SQLite access. A local database
 can reduce network latency, but use a separate catalog for each master/machine
 and rebuild/import the needed observations there. Catalog writers use a lock
-beside SQLite; avoid concurrent legacy database writers.
+beside SQLite; avoid concurrent legacy database writers. When a root-run NAS
+operation creates a lock beside an existing user-owned database, it inherits the
+database owner/group and group permissions. A permission-denied error on
+`inventory.sqlite.catalog.lock` usually means an older root-owned private lock.
+Have the NAS administrator match that lock's owner/group to the database and grant
+owner/group write access while holding the lock. Do not delete or recreate an
+active lock: other writers may still hold its inode.
 
 Back up live SQLite through its backup API so committed WAL content is included.
 Copying just the `.sqlite` file while it is live is insufficient. Keep backups:

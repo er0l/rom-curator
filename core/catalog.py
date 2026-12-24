@@ -104,8 +104,24 @@ def _issue(c, run, system, path, kind, message):
 @contextmanager
 def _catalog_lock(database):
     lock = database.with_name(database.name + '.catalog.lock')
-    descriptor = os.open(lock, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    created = False
     try:
+        descriptor = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+        created = True
+    except FileExistsError:
+        try:
+            descriptor = os.open(lock, os.O_RDWR | os.O_NOFOLLOW)
+        except PermissionError as exc:
+            raise ValueError(f'Catalog lock is not writable: {lock}. On the NAS, match its owner/group '
+                             'to the database and grant that owner/group write access; do not delete an active lock.') from exc
+    try:
+        if created and database.exists():
+            owner = database.stat()
+            # Root-run NAS scans must not leave a private root-owned lock beside
+            # a user-owned catalog used from a laptop. Preserve group access too.
+            if os.geteuid() == 0:
+                os.fchown(descriptor, owner.st_uid, owner.st_gid)
+            os.fchmod(descriptor, 0o600 | (stat.S_IMODE(owner.st_mode) & 0o060))
         try:
             fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as exc:
