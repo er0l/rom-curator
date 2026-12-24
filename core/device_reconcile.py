@@ -117,8 +117,54 @@ def equivalent_text(field: str, left: str, right: str) -> bool:
     return ' '.join(left.split()) == ' '.join(right.split())
 
 
+@contextmanager
+def _trace_game(plan: dict, system: str, game: str, number: int, total: int, *,
+                verbose: bool, progress):
+    """Print bounded action descriptions; long scraped text stays in the report."""
+    if not verbose:
+        yield
+        return
+    categories = ('matched', 'fills', 'media', 'conflicts', 'unmatched', 'errors',
+                  'personal', 'retained_media', 'formatting_equivalent', 'skipped_fields')
+    starts = {category: len(plan[category]) for category in categories}
+    progress(f'{system}: CHECK {number}/{total} {game}', flush=True)
+    try:
+        yield
+    finally:
+        for category in categories:
+            for row in plan[category][starts[category]:]:
+                field = row.get('field', 'ROM')
+                if category == 'matched':
+                    message = f"MATCH -> {row['nas_game']}"
+                elif category == 'fills':
+                    message = f'PLAN FILL {field}'
+                elif category == 'media':
+                    if row['action'] == 'copy':
+                        message = f"PLAN COPY {field}: {row['source']} -> {row['path']}"
+                    else:
+                        message = f"PLAN LINK {field}: {row['path']}"
+                elif category == 'conflicts':
+                    message = f"KEEP conflict {field}: {row.get('reason', 'existing NAS value differs; retained')}"
+                elif category == 'unmatched':
+                    message = f"SKIP ROM: {row['reason']}"
+                elif category == 'errors':
+                    message = f"ERROR {field}: {row['reason']}"
+                elif category == 'personal':
+                    message = f'KEEP personal {field}: device value not imported'
+                elif category == 'retained_media':
+                    message = f"KEEP {field}: {row['nas']}"
+                elif category == 'formatting_equivalent':
+                    message = f'KEEP equivalent {field}'
+                else:
+                    message = f'SKIP {field}: reviewed profile exclusion'
+                progress(f'  {message}', flush=True)
+        if len(plan['matched']) > starts['matched'] and all(
+                len(plan[key]) == starts[key] for key in ('fills', 'media')):
+            progress('  No metadata/media changes planned for this game', flush=True)
+
+
 def plan_system(nas: Path, device: Path, aliases: list[str], *, system: str,
-                folder_based: bool = False, progress=print,
+                folder_based: bool = False, progress=print, verbose: bool = False,
                 payload_cache: PayloadHashCache | None = None,
                 associations: dict[str, str] | None = None,
                 skip_fields: dict[str, list[str]] | None = None) -> tuple[dict, ET.Element, ET.Element]:
@@ -256,121 +302,122 @@ def plan_system(nas: Path, device: Path, aliases: list[str], *, system: str,
         if number == 1 or number % 25 == 0 or monotonic() - last_update >= 3:
             progress(f'{system}: verifying ROM payloads {number}/{len(device_entries)}', flush=True)
             last_update = monotonic()
-        entry_root = entry_roots[key]
-        source_rom = safe_path(source, key)
-        if not (source_rom.is_file() or (folder_based and source_rom.is_dir())):
-            plan['unmatched'].append({'game': key, 'reason': 'device ROM missing; no deletion inferred'})
-            continue
-        candidates = candidate_keys(key)
-        if len(candidates) != 1 or claims[candidates[0]] != 1:
-            plan['unmatched'].append({'game': key, 'reason': 'no unique exact path/stem NAS association'})
-            continue
-        target_key = candidates[0]
-        target_rom = live[target_key]
-        target_stem = game_stem(target_rom)
-        try:
+        with _trace_game(plan, system, key, number, len(device_entries), verbose=verbose, progress=progress):
+            entry_root = entry_roots[key]
+            source_rom = safe_path(source, key)
+            if not (source_rom.is_file() or (folder_based and source_rom.is_dir())):
+                plan['unmatched'].append({'game': key, 'reason': 'device ROM missing; no deletion inferred'})
+                continue
+            candidates = candidate_keys(key)
+            if len(candidates) != 1 or claims[candidates[0]] != 1:
+                plan['unmatched'].append({'game': key, 'reason': 'no unique exact path/stem NAS association'})
+                continue
+            target_key = candidates[0]
+            target_rom = live[target_key]
+            target_stem = game_stem(target_rom)
             try:
-                source_sig, target_sig = observed(source_rom, entry_root), observed(target_rom, nas)
-                source_hash = payload_digest(source_rom, entry_root)
-                if target_key not in hash_cache:
-                    hash_cache[target_key] = payload_digest(target_rom, nas)
-            except (ValueError, OSError) as exc:
-                # Identity is unverified: skip before staging any of this game's data.
-                plan['errors'].append({'game': key, 'field': 'ROM', 'reason': str(exc),
-                                       'device_path': str(source_rom), 'nas_path': str(target_rom)})
-                progress(f'Skipping ROM verification for {key}: {exc}', flush=True)
-                continue
-            target_hash = hash_cache[target_key]
-            if source_hash != target_hash:
-                plan['conflicts'].append({'game': key, 'field': 'ROM', 'reason': 'ROM identity differs; metadata not imported'})
-                continue
-            target = nas_entries[target_key]
-            match = {'game': key, 'nas_game': target_key, 'payload_sha256': source_hash,
-                     'source_signature': source_sig, 'target_signature': target_sig,
-                     'source_system_root': str(entry_root.relative_to(source)),
-                     'association': 'profile' if key in reviewed else 'filename'}
-            plan['matched'].append(match)
-            for field in TEXT_FIELDS:
-                if field in exclusions.get(key, []):
-                    value = (game.findtext(field) or '').strip()
-                    if value:
-                        plan['skipped_fields'].append({'game': key, 'field': field, 'device': value,
-                                                       'reason': 'reviewed profile exclusion'})
-                    continue
                 try:
-                    value = normalize_text(field, game.findtext(field) or '')
-                except ValueError as exc:
-                    plan['errors'].append({'game': key, 'field': field, 'reason': str(exc)})
+                    source_sig, target_sig = observed(source_rom, entry_root), observed(target_rom, nas)
+                    source_hash = payload_digest(source_rom, entry_root)
+                    if target_key not in hash_cache:
+                        hash_cache[target_key] = payload_digest(target_rom, nas)
+                except (ValueError, OSError) as exc:
+                    # Identity is unverified: skip before staging any of this game's data.
+                    plan['errors'].append({'game': key, 'field': 'ROM', 'reason': str(exc),
+                                           'device_path': str(source_rom), 'nas_path': str(target_rom)})
+                    progress(f'Skipping ROM verification for {key}: {exc}', flush=True)
                     continue
-                old = (target.findtext(field) or '').strip()
-                if value and not old:
-                    plan['fills'].append({'game': key, 'nas_game': target_key, 'field': field, 'value': value})
+                target_hash = hash_cache[target_key]
+                if source_hash != target_hash:
+                    plan['conflicts'].append({'game': key, 'field': 'ROM', 'reason': 'ROM identity differs; metadata not imported'})
+                    continue
+                target = nas_entries[target_key]
+                match = {'game': key, 'nas_game': target_key, 'payload_sha256': source_hash,
+                         'source_signature': source_sig, 'target_signature': target_sig,
+                         'source_system_root': str(entry_root.relative_to(source)),
+                         'association': 'profile' if key in reviewed else 'filename'}
+                plan['matched'].append(match)
+                for field in TEXT_FIELDS:
+                    if field in exclusions.get(key, []):
+                        value = (game.findtext(field) or '').strip()
+                        if value:
+                            plan['skipped_fields'].append({'game': key, 'field': field, 'device': value,
+                                                           'reason': 'reviewed profile exclusion'})
+                        continue
+                    try:
+                        value = normalize_text(field, game.findtext(field) or '')
+                    except ValueError as exc:
+                        plan['errors'].append({'game': key, 'field': field, 'reason': str(exc)})
+                        continue
+                    old = (target.findtext(field) or '').strip()
+                    if value and not old:
+                        plan['fills'].append({'game': key, 'nas_game': target_key, 'field': field, 'value': value})
+                        element = target.find(field)
+                        if element is None:
+                            element = ET.SubElement(target, field)
+                        element.text = value
+                    elif value and old and value != old:
+                        category = 'formatting_equivalent' if equivalent_text(field, old, value) else 'conflicts'
+                        plan[category].append({'game': key, 'field': field, 'nas': old, 'device': value})
+                for field in PERSONAL_FIELDS:
+                    value = (game.findtext(field) or '').strip()
+                    if value and value != (target.findtext(field) or '').strip():
+                        plan['personal'].append({'game': key, 'field': field, 'device': value})
+                for field in MEDIA_FIELDS:
+                    value = (game.findtext(field) or '').strip()
+                    if not value:
+                        continue
+                    asset = device_path(entry_root, value, entry_root.relative_to(device).as_posix())
+                    if not asset.is_file() or not valid_media(asset, field):
+                        plan['errors'].append({'game': key, 'field': field, 'reason': 'missing/invalid device media'})
+                        continue
+                    state = inspect_media(index, target_stem, target_stem, field,
+                                          parent='' if target_rom.parent == nas else target_rom.parent.relative_to(nas).as_posix(),
+                                          existing=target.findtext(field), allow_title=False,
+                                          allow_recursive=stems[target_stem.casefold()] == 1)
+                    if stems[target_stem.casefold()] > 1 and not target.findtext(field):
+                        state = MediaState('ambiguous')
+                    if state.status in ('invalid', 'ambiguous'):
+                        plan['conflicts'].append({'game': key, 'field': field, 'reason': f'{state.status} NAS media retained'})
+                        continue
+                    asset_sig = signature(asset)
+                    if asset_sig[0] > MAX_MEDIA_BYTES:
+                        plan['errors'].append({'game': key, 'field': field, 'reason': 'device media exceeds 256 MiB import limit'})
+                        continue
+                    if state.status == 'linked':
+                        nas_asset = safe_path(nas, state.path)
+                        nas_size = nas_asset.stat().st_size
+                        plan['retained_media'].append({'game': key, 'field': field, 'nas': state.path,
+                            'device': asset.relative_to(source).as_posix(), 'nas_size': nas_size,
+                            'device_size': asset_sig[0], 'content_comparison': 'deferred'})
+                        if asset_sig[0] != nas_size:
+                            plan['conflicts'].append({'game': key, 'field': field, 'reason': 'NAS and device media sizes differ; NAS retained'})
+                        continue
+                    if state.status == 'unlinked':
+                        relative = state.path
+                        action = {'game': key, 'nas_game': target_key, 'field': field, 'action': 'link-existing', 'path': relative}
+                    else:
+                        with asset.open('rb') as handle:
+                            extension = detect_format(handle.read(512), field)
+                        folder = 'videos' if field == 'video' else 'manuals' if field == 'manual' else 'images'
+                        relative = (Path(folder) / target_rom.parent.relative_to(nas) / (target_stem + '-' + field + extension)).as_posix()
+                        destination = safe_path(nas, relative)
+                        # Never replace a file, including a concurrent/invalid existing destination.
+                        if destination.exists():
+                            plan['conflicts'].append({'game': key, 'field': field, 'reason': 'import destination already exists; retained'})
+                            continue
+                        action = {'game': key, 'nas_game': target_key, 'field': field, 'action': 'copy', 'path': relative,
+                                  'source': asset.relative_to(source).as_posix(), 'sha256': digest(asset), 'signature': asset_sig}
+                        if asset_sig != signature(asset):
+                            raise ValueError('Device media changed while planning')
+                    plan['media'].append(action)
                     element = target.find(field)
                     if element is None:
                         element = ET.SubElement(target, field)
-                    element.text = value
-                elif value and old and value != old:
-                    category = 'formatting_equivalent' if equivalent_text(field, old, value) else 'conflicts'
-                    plan[category].append({'game': key, 'field': field, 'nas': old, 'device': value})
-            for field in PERSONAL_FIELDS:
-                value = (game.findtext(field) or '').strip()
-                if value and value != (target.findtext(field) or '').strip():
-                    plan['personal'].append({'game': key, 'field': field, 'device': value})
-            for field in MEDIA_FIELDS:
-                value = (game.findtext(field) or '').strip()
-                if not value:
-                    continue
-                asset = device_path(entry_root, value, entry_root.relative_to(device).as_posix())
-                if not asset.is_file() or not valid_media(asset, field):
-                    plan['errors'].append({'game': key, 'field': field, 'reason': 'missing/invalid device media'})
-                    continue
-                state = inspect_media(index, target_stem, target_stem, field,
-                                      parent='' if target_rom.parent == nas else target_rom.parent.relative_to(nas).as_posix(),
-                                      existing=target.findtext(field), allow_title=False,
-                                      allow_recursive=stems[target_stem.casefold()] == 1)
-                if stems[target_stem.casefold()] > 1 and not target.findtext(field):
-                    state = MediaState('ambiguous')
-                if state.status in ('invalid', 'ambiguous'):
-                    plan['conflicts'].append({'game': key, 'field': field, 'reason': f'{state.status} NAS media retained'})
-                    continue
-                asset_sig = signature(asset)
-                if asset_sig[0] > MAX_MEDIA_BYTES:
-                    plan['errors'].append({'game': key, 'field': field, 'reason': 'device media exceeds 256 MiB import limit'})
-                    continue
-                if state.status == 'linked':
-                    nas_asset = safe_path(nas, state.path)
-                    nas_size = nas_asset.stat().st_size
-                    plan['retained_media'].append({'game': key, 'field': field, 'nas': state.path,
-                        'device': asset.relative_to(source).as_posix(), 'nas_size': nas_size,
-                        'device_size': asset_sig[0], 'content_comparison': 'deferred'})
-                    if asset_sig[0] != nas_size:
-                        plan['conflicts'].append({'game': key, 'field': field, 'reason': 'NAS and device media sizes differ; NAS retained'})
-                    continue
-                if state.status == 'unlinked':
-                    relative = state.path
-                    action = {'game': key, 'nas_game': target_key, 'field': field, 'action': 'link-existing', 'path': relative}
-                else:
-                    with asset.open('rb') as handle:
-                        extension = detect_format(handle.read(512), field)
-                    folder = 'videos' if field == 'video' else 'manuals' if field == 'manual' else 'images'
-                    relative = (Path(folder) / target_rom.parent.relative_to(nas) / (target_stem + '-' + field + extension)).as_posix()
-                    destination = safe_path(nas, relative)
-                    # Never replace a file, including a concurrent/invalid existing destination.
-                    if destination.exists():
-                        plan['conflicts'].append({'game': key, 'field': field, 'reason': 'import destination already exists; retained'})
-                        continue
-                    action = {'game': key, 'nas_game': target_key, 'field': field, 'action': 'copy', 'path': relative,
-                              'source': asset.relative_to(source).as_posix(), 'sha256': digest(asset), 'signature': asset_sig}
-                    if asset_sig != signature(asset):
-                        raise ValueError('Device media changed while planning')
-                plan['media'].append(action)
-                element = target.find(field)
-                if element is None:
-                    element = ET.SubElement(target, field)
-                element.text = './' + str(relative).removeprefix('./')
-        except (ValueError, OSError, zipfile.BadZipFile, RuntimeError) as exc:
-            # A partially planned game must not be applied after a validation error.
-            raise ValueError(f'Cannot safely reconcile {key}: {exc}') from exc
+                    element.text = './' + str(relative).removeprefix('./')
+            except (ValueError, OSError, zipfile.BadZipFile, RuntimeError) as exc:
+                # A partially planned game must not be applied after a validation error.
+                raise ValueError(f'Cannot safely reconcile {key}: {exc}') from exc
     if xml_digests != [digest(nas_xml), *(digest(xml) for xml in device_xmls)]:
         raise ValueError('Gamelist changed during inspection; rerun the preview')
     plan['counts'] = {key: len(plan[key]) for key in ('matched', 'fills', 'media', 'conflicts', 'unmatched', 'personal', 'retained_media', 'formatting_equivalent', 'skipped_fields', 'errors')}
@@ -410,7 +457,8 @@ def validate_plan(plan: dict) -> None:
                 raise ValueError('Source media changed after planning; no import performed')
 
 
-def apply_plan(plan: dict, original: ET.Element, staged: ET.Element) -> bool:
+def apply_plan(plan: dict, original: ET.Element, staged: ET.Element, *,
+               verbose: bool = False, progress=print) -> bool:
     """Revalidate observations, publish media without clobbering, then save XML."""
     validate_plan(plan)
     nas, source = Path(plan['nas_root']), Path(plan['device_root'])
@@ -421,6 +469,8 @@ def apply_plan(plan: dict, original: ET.Element, staged: ET.Element) -> bool:
             if not valid_media(destination, row['field']):
                 raise ValueError('NAS media changed before linking')
             continue
+        if verbose:
+            progress(f"  COPYING {row['field']}: {row['game']} -> {row['path']}", flush=True)
         destination.parent.mkdir(parents=True, exist_ok=True)
         fd, temporary = tempfile.mkstemp(prefix='.reconcile-', suffix='.part', dir=destination.parent)
         try:
@@ -436,14 +486,23 @@ def apply_plan(plan: dict, original: ET.Element, staged: ET.Element) -> bool:
             os.chmod(temporary, 0o644)
             os.link(temporary, destination)
             plan['published_media'].append(row['path'])
+            if verbose:
+                progress(f"  COPIED {row['field']}: {row['path']} (XML update pending)", flush=True)
         finally:
             Path(temporary).unlink(missing_ok=True)
-    return write_gamelist(safe_path(nas, 'gamelist.xml'), staged, expected=original)
+    changed = write_gamelist(safe_path(nas, 'gamelist.xml'), staged, expected=original)
+    if verbose:
+        for row in plan['fills']:
+            progress(f"  FILLED {row['field']}: {row['nas_game']}", flush=True)
+        for row in plan['media']:
+            progress(f"  LINKED {row['field']}: {row['nas_game']} -> {row['path']}", flush=True)
+        progress(f"  GAMELIST {'updated' if changed else 'unchanged'}: {nas / 'gamelist.xml'}", flush=True)
+    return changed
 
 
 def run_reconciliation(config: dict, name: str, systems: list[str] | None, *, dest: str | None,
                        execute: bool = False, report: str | None = None,
-                       rehash: bool = False, no_hash_cache: bool = False) -> bool:
+                       rehash: bool = False, no_hash_cache: bool = False, verbose: bool = False) -> bool:
     from core.workflows import configured, definitions
     from core.profiles import load_profiles, selected_systems, validate_profile
     config = configured(config)
@@ -518,7 +577,7 @@ def run_reconciliation(config: dict, name: str, systems: list[str] | None, *, de
                 nas, device, aliases, system=system,
                 folder_based=bool(mappings[system].get('folder_based')),
                 payload_cache=payload_cache, associations=associations.get(system),
-                skip_fields=skip_fields.get(system))
+                skip_fields=skip_fields.get(system), verbose=verbose)
             item.update(profile=name, status='preview')
             jobs.append((item, original, staged))
         stats = payload_cache.summary()
@@ -568,7 +627,7 @@ def run_reconciliation(config: dict, name: str, systems: list[str] | None, *, de
                 item['status'] = 'applying'
                 save_report()
                 try:
-                    item['xml_changed'] = apply_plan(item, original, staged)
+                    item['xml_changed'] = apply_plan(item, original, staged, verbose=verbose)
                     item['status'] = 'complete'
                 except Exception as exc:
                     item['status'] = 'failed'

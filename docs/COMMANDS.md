@@ -95,3 +95,5 @@ without `--execute`. Do not infer write behavior from another command.
 profile systems (omit `--systems` for all present). It verifies ROM identities, fills missing NAS metadata/media on `--execute` and saves
 a change report. An explicit `--reconcile-report PATH` also saves a preview report.
 Device files, ROMs and deletion decisions are unchanged. See [reconciliation](DEVICE_RECONCILIATION.md).
+Add `--verbose` to print each checked game, proposed changes, retained/skipped
+items and completed imports as reconciliation runs.

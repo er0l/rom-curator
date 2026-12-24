@@ -15,6 +15,7 @@ import yaml
 from core.device_reconcile import apply_plan, plan_system, run_reconciliation
 from core.payload_cache import PayloadHashCache
 from core.rom_identity import game_digest, observation
+from romcurator import main
 
 PNG = b'\x89PNG\r\n\x1a\n' + b'fixture image' * 4
 VIDEO = b'\x00\x00\x00\x18ftypmp42' + b'fixture video' * 4
@@ -231,10 +232,10 @@ class SystemReconciliationTests(unittest.TestCase):
         nas, _ = self.fixture()
         self.fixture(system='snes', name='Game.sfc')
         report = self.root / 'partial.json'
-        def apply(item, original, staged):
+        def apply(item, original, staged, **kwargs):
             if item['system'] == 'snes':
                 raise OSError('simulated disk failure')
-            return apply_plan(item, original, staged)
+            return apply_plan(item, original, staged, **kwargs)
         with redirect_stdout(io.StringIO()), patch('core.device_reconcile.apply_plan', side_effect=apply), \
              self.assertRaisesRegex(OSError, 'disk failure'):
             run_reconciliation(self.config, 'handheld', ['amigacd32', 'snes'], dest=str(self.card), report=str(report), execute=True)
@@ -276,6 +277,108 @@ class SystemReconciliationTests(unittest.TestCase):
             self.assertEqual(cache.hits, 0)
             self.assertEqual(game_digest(path, nas, cache=cache), value)
             self.assertEqual(cache.hits, 1)
+
+    def test_verbose_preview_lists_game_actions_without_values_or_writes(self):
+        nas, card = self.fixture()
+        xml = card / 'gamelist.xml'
+        xml.write_text(xml.read_text().replace('</game>', '<name>Another scraped title</name></game>'))
+        quiet, detailed = io.StringIO(), io.StringIO()
+        with redirect_stdout(quiet):
+            baseline = plan_system(nas, self.card, ['amigacd32'], system='amigacd32')[0]
+        with redirect_stdout(detailed):
+            plan = plan_system(nas, self.card, ['amigacd32'], system='amigacd32', verbose=True)[0]
+        output = detailed.getvalue()
+        self.assertNotIn('CHECK 1/', quiet.getvalue())
+        self.assertNotIn('PLAN COPY', quiet.getvalue())
+        self.assertIn('amigacd32: CHECK 1/1 Game.lha', output)
+        self.assertIn('MATCH -> Game.lha', output)
+        self.assertIn('PLAN FILL desc', output)
+        self.assertIn('PLAN COPY video: videos/Game-video.mp4 -> videos/Game-video.mp4', output)
+        self.assertIn('KEEP personal playcount', output)
+        self.assertIn('KEEP conflict name:', output)
+        self.assertNotIn('Scraped description', output)
+        self.assertNotIn('Another scraped title', output)
+        self.assertNotIn('COPIED', output)
+        for category in ('counts', 'matched', 'fills', 'media', 'personal'):
+            self.assertEqual(plan[category], baseline[category])
+        self.assertFalse((nas / 'videos').exists())
+
+    def test_verbose_distinguishes_linking_local_video_from_copying(self):
+        nas, _ = self.fixture()
+        (nas / 'videos').mkdir()
+        video = nas / 'videos/Game-video.mp4'
+        video.write_bytes(VIDEO)
+        with redirect_stdout(output := io.StringIO()):
+            plan, original, staged = plan_system(nas, self.card, ['amigacd32'], system='amigacd32', verbose=True)
+        self.assertIn('PLAN LINK video: ./videos/Game-video.mp4', output.getvalue())
+        with redirect_stdout(output := io.StringIO()):
+            apply_plan(plan, original, staged, verbose=True)
+        self.assertIn('LINKED video: Game.lha -> ./videos/Game-video.mp4', output.getvalue())
+        self.assertNotIn('COPIED video:', output.getvalue())
+        self.assertEqual(video.read_bytes(), VIDEO)
+
+    def test_verbose_execute_prints_completed_actions_after_xml_publication(self):
+        self.fixture()
+        plan, original, staged = self.plan()
+        output = io.StringIO()
+        with redirect_stdout(output):
+            self.assertTrue(apply_plan(plan, original, staged, verbose=True))
+        text = output.getvalue()
+        self.assertIn('COPYING video: Game.lha -> videos/Game-video.mp4', text)
+        self.assertIn('COPIED video: videos/Game-video.mp4 (XML update pending)', text)
+        self.assertIn('FILLED desc: Game.lha', text)
+        self.assertIn('LINKED video: Game.lha -> videos/Game-video.mp4', text)
+        self.assertIn('GAMELIST updated:', text)
+        self.assertLess(text.index('COPIED video:'), text.index('LINKED video:'))
+        with redirect_stdout(output := io.StringIO()):
+            apply_plan(*self.plan(), verbose=True)
+        self.assertIn('GAMELIST unchanged:', output.getvalue())
+        self.assertNotIn('FILLED ', output.getvalue())
+
+    def test_verbose_failed_xml_write_does_not_claim_fields_or_links_completed(self):
+        self.fixture()
+        plan, original, staged = self.plan()
+        output = io.StringIO()
+        with redirect_stdout(output), patch('core.device_reconcile.write_gamelist', side_effect=OSError('write failure')), \
+             self.assertRaisesRegex(OSError, 'write failure'):
+            apply_plan(plan, original, staged, verbose=True)
+        self.assertIn('COPIED video:', output.getvalue())
+        self.assertNotIn('FILLED ', output.getvalue())
+        self.assertNotIn('LINKED ', output.getvalue())
+        self.assertNotIn('GAMELIST updated', output.getvalue())
+
+    def test_verbose_reports_missing_mismatched_and_invalid_items(self):
+        nas, card = self.fixture()
+        (card / 'Game.lha').unlink()
+        with redirect_stdout(output := io.StringIO()):
+            plan_system(nas, self.card, ['amigacd32'], system='amigacd32', verbose=True)
+        self.assertIn('SKIP ROM: device ROM missing', output.getvalue())
+        (card / 'Game.lha').write_bytes(b'other game')
+        with redirect_stdout(output := io.StringIO()):
+            plan_system(nas, self.card, ['amigacd32'], system='amigacd32', verbose=True)
+        self.assertIn('KEEP conflict ROM: ROM identity differs', output.getvalue())
+        (card / 'Game.lha').write_bytes((nas / 'Game.lha').read_bytes())
+        (card / 'videos/Game-video.mp4').write_bytes(b'<html>invalid video</html>')
+        with redirect_stdout(output := io.StringIO()):
+            plan_system(nas, self.card, ['amigacd32'], system='amigacd32', verbose=True)
+        self.assertIn('ERROR video: missing/invalid device media', output.getvalue())
+
+    def test_cli_verbose_reconciliation_and_scope_guard(self):
+        nas, _ = self.fixture()
+        config = self.root / 'config.yaml'
+        config.write_text(yaml.safe_dump(self.config))
+        report = self.root / 'verbose.json'
+        command = ['--config', str(config), 'device', 'sync', 'handheld',
+                   '--systems', 'amigacd32', '--dest', str(self.card), '--verbose']
+        with redirect_stdout(output := io.StringIO()):
+            self.assertEqual(main(command + ['--reconcile', '--no-hash-cache', '--reconcile-report', str(report)]), 0)
+        self.assertIn('CHECK 1/1 Game.lha', output.getvalue())
+        self.assertIn('PLAN COPY video:', output.getvalue())
+        self.assertEqual(json.loads(report.read_text())['status'], 'preview')
+        self.assertFalse((nas / 'videos').exists())
+        with redirect_stdout(io.StringIO()), patch('core.workflows.sync_device') as outgoing:
+            self.assertEqual(main(command), 1)
+        outgoing.assert_not_called()
 
 
 if __name__ == '__main__':

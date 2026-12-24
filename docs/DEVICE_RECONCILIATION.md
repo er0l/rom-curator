@@ -80,6 +80,31 @@ are not overwritten. Reports include full metadata candidates, conflicts,
 verified associations and content hashes; keep them private if play history is
 sensitive.
 
+## See each item as it runs
+
+Add `--verbose` to a reconciliation preview or execution:
+
+```bash
+./romcurator device sync odroidgosuper --systems amigacd32 \
+  --dest /run/media/erol/STORAGE/games-internal/roms --reconcile --verbose
+```
+
+Each game prints a `CHECK` line, its match or skip reason, and field/media actions.
+`PLAN FILL`, `PLAN COPY` and `PLAN LINK` describe proposed changes in both modes.
+`KEEP`, `SKIP` and `ERROR` explain preserved values or unresolved items. Long
+scraped text is kept in the JSON report instead of printed in full.
+
+With `--execute`, `COPYING` and `COPIED` show media publication as it happens.
+Copies initially say the XML update is pending. `FILLED` and `LINKED` confirm
+actions only after the NAS gamelist is saved successfully; the final `GAMELIST`
+line says whether it changed. Failed imports do not print those confirmations.
+The usual summary and report remain available. Without `--verbose`, output stays
+concise. This flag requires `--reconcile`.
+
+Rerunning after a successful import shows the current state: previously imported
+items are retained rather than copied again. Use the original execution report
+to inspect exactly what that earlier run changed.
+
 ## Reviewed filename associations
 
 When verified copies have different filenames, save an explicit association in
