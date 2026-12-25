@@ -8,9 +8,15 @@ never executes a tool. Every original tool also has a functional CLI route below
 the original command remains available. See [functional commands](CLI.md) for
 group help, parameters and the consolidation workflow.
 
-The additional [`import roms`](IMPORT.md) CLI workflow audits GBA payloads and
+The additional [`import roms`](IMPORT.md) CLI workflow audits mapped cartridge payloads and
 applies explicitly selected additions or zero-filled master recovery from a saved
-plan. It is not yet exposed through the guided menu.
+plan, one system at a time (including GBC, GB, GBA, Game Gear, NES and SNES).
+It is not yet exposed through the guided menu.
+
+[`roms clean-zero --systems gba`](ARCHIVE_MAINTENANCE.md#roms-clean-zero)
+freshly verifies and recycles entirely zero-filled GBA payloads with `--execute`.
+It can reuse candidate paths from an `import roms` audit with `--from-report`;
+the CLI action has no guided menu form.
 
 [`metadata compare --source PATH --target PATH`](MEDIA.md#compare-and-copy-missing-media)
 compares artwork, videos and manuals without a profile and copies missing files

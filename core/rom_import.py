@@ -1,4 +1,4 @@
-"""Payload-based GBA consolidation plans and explicitly selected safe imports.
+"""Payload-based cartridge consolidation plans and explicitly selected safe imports.
 
 ROM readability is not a verified commercial dump identity. Only zero-filled
 master payloads are eligible for automated replacement; other differences stay
@@ -10,15 +10,18 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import tempfile
 import zipfile
 
-from core.device_reconcile import MAX_ROM_BYTES, rom_digest, digest
+from core.device_reconcile import MAX_ROM_BYTES, rom_digest, digest, rom_payload
 from core.media import MEDIA_FOLDERS, safe_path
 from core.payload_cache import PayloadHashCache, default_cache_path
+from core.cartridge_payload import raw_extensions, read_payload, payload_digest as cartridge_digest, payload_size as cartridge_size
 
 SCHEMA = 'gba-rom-import-v1'
+CARTRIDGE_SCHEMA = 'cartridge-rom-import-v2'
 SUPPORTED = {'.zip', '.gba'}
 ARCHIVES = SUPPORTED | {'.7z', '.rar', '.gz'}
 
@@ -67,7 +70,10 @@ def payload_size(path: Path) -> int:
     return size
 
 
-def observe(root: Path, cache: PayloadHashCache, *, progress=print) -> list[dict]:
+def observe(root: Path, cache: PayloadHashCache, *, extensions: frozenset[str] | None = None,
+            progress=print) -> list[dict]:
+    supported = extensions | {'.zip'} if extensions else SUPPORTED
+    archives = supported | {'.7z', '.rar', '.gz'}
     files = []
     def walk_error(error):
         raise error
@@ -81,7 +87,7 @@ def observe(root: Path, cache: PayloadHashCache, *, progress=print) -> list[dict
             if path.is_symlink():
                 raise ValueError(f'Symlink directory requires review: {path}')
         files.extend(Path(directory) / name for name in sorted(names)
-                     if not name.startswith('.') and Path(name).suffix.lower() in ARCHIVES)
+                     if not name.startswith('.') and Path(name).suffix.lower() in archives)
     rows = []
     zero_hashes = {}
     progress(f'Checking {root}: {len(files)} ROM/archive files', flush=True)
@@ -90,13 +96,18 @@ def observe(root: Path, cache: PayloadHashCache, *, progress=print) -> list[dict
         try:
             safe_path(root, row['path'])
             row['fingerprint'] = fingerprint(path)
-            if path.suffix.lower() not in SUPPORTED:
+            if path.suffix.lower() not in supported:
                 row['status'] = 'unsupported'
             elif not path.is_file():
                 raise ValueError('Not a regular file')
             else:
-                checksum = cache.digest(path, rom_digest)
-                size = cache.payload_size(path, payload_size)
+                if extensions:
+                    version = 'cartridge-v2:' + ','.join(sorted(extensions))
+                    checksum = cache.digest(path, lambda p: cartridge_digest(p, extensions), version=version)
+                    size = cache.payload_size(path, lambda p: cartridge_size(p, extensions))
+                else:
+                    checksum = cache.digest(path, rom_digest)
+                    size = cache.payload_size(path, payload_size)
                 if fingerprint(path) != row['fingerprint']:
                     raise ValueError('File changed during observation')
                 if size not in zero_hashes:
@@ -116,7 +127,10 @@ def association_key(path: str) -> str:
 
 
 def audit(source: Path, target: Path, *, cache_path: Path | None = None,
-          rehash: bool = False, progress=print) -> dict:
+          rehash: bool = False, system: str = 'gba', extensions=None, progress=print) -> dict:
+    if not re.fullmatch(r'[a-z0-9][a-z0-9_-]*', system) or (system != 'gba' and extensions is None):
+        raise ValueError('Provide one canonical cartridge system and its raw extensions')
+    extensions = raw_extensions(extensions) if extensions is not None else None
     source, target = checked(source), checked(target)
     separate(source, target)
     if cache_path is not None:
@@ -124,8 +138,8 @@ def audit(source: Path, target: Path, *, cache_path: Path | None = None,
         if any(root == cache_path or root in cache_path.parents for root in (source, target)):
             raise ValueError('Hash cache must be outside both ROM folders')
     with PayloadHashCache(cache_path, rehash=rehash) as cache:
-        incoming = observe(source, cache, progress=progress)
-        master = observe(target, cache, progress=progress)
+        incoming = observe(source, cache, extensions=extensions, progress=progress)
+        master = observe(target, cache, extensions=extensions, progress=progress)
         cache_summary = cache.summary()
     by_hash, by_name = defaultdict(list), defaultdict(list)
     for row in master:
@@ -162,7 +176,9 @@ def audit(source: Path, target: Path, *, cache_path: Path | None = None,
                 action.pop('target', None)
             else:
                 scheduled_hashes.add(action['payload_sha256'])
-    return {'schema': SCHEMA, 'system': 'gba', 'source': str(source), 'target': str(target),
+    return {'schema': CARTRIDGE_SCHEMA if extensions else SCHEMA, 'system': system,
+            **({'extensions': sorted(extensions)} if extensions else {}),
+            'source': str(source), 'target': str(target),
             'incoming': incoming, 'master': master, 'actions': actions,
             'counts': dict(Counter(row['action'] for row in actions)), 'hash_cache': cache_summary}
 
@@ -178,7 +194,7 @@ def save_new(path: Path, value: dict) -> None:
 
 
 def show(plan: dict) -> None:
-    print('GBA consolidation plan — source/card files are never modified', flush=True)
+    print(f"{plan['system'].upper()} consolidation plan — source/card files are never modified", flush=True)
     labels = [('identical', 'Identical payloads — no ROM import'),
               ('add_missing', 'New payloads — proposed additions'),
               ('recover_zero_filled', 'Zero-filled master copies — proposed recovery'),
@@ -204,8 +220,15 @@ def show(plan: dict) -> None:
 def apply(plan: dict, *, recycle: Path, result: Path, add_missing: bool = False,
           recover_zero_filled: bool = False, cache_path: Path | None = None, progress=print) -> dict:
     """Validate a saved plan, stage verified copies, and journal every publication."""
-    if not isinstance(plan, dict) or plan.get('schema') != SCHEMA or plan.get('system') != 'gba':
-        raise ValueError('Not a GBA ROM import plan')
+    if not isinstance(plan, dict) or plan.get('schema') not in (SCHEMA, CARTRIDGE_SCHEMA):
+        raise ValueError('Not a cartridge ROM import plan')
+    system = plan.get('system')
+    if not isinstance(system, str) or not re.fullmatch(r'[a-z0-9][a-z0-9_-]*', system):
+        raise ValueError('Invalid cartridge system in plan')
+    if plan['schema'] == SCHEMA and system != 'gba':
+        raise ValueError('Legacy GBA plans must use system gba')
+    extensions = raw_extensions(plan.get('extensions')) if plan['schema'] == CARTRIDGE_SCHEMA else None
+    verify_digest = (lambda p: cartridge_digest(p, extensions)) if extensions else rom_digest
     if not add_missing and not recover_zero_filled:
         raise ValueError('Choose --add-missing and/or --recover-zero-filled with --execute')
     if any(not isinstance(plan.get(key), kind) for key, kind in
@@ -220,14 +243,15 @@ def apply(plan: dict, *, recycle: Path, result: Path, add_missing: bool = False,
         raise ValueError('Recycle bin must be separate from both ROM folders')
     # Rebuild the entire classification from observed files. Refuse edited or stale
     # actions, including a new master duplicate added since the preview.
-    current = audit(source, target, cache_path=cache_path or default_cache_path(), progress=progress)
+    current = audit(source, target, cache_path=cache_path or default_cache_path(),
+                    system=system, extensions=extensions, progress=progress)
     for key in ('incoming', 'master', 'actions'):
         if current[key] != plan[key]:
             raise ValueError('Plan is stale or edited; generate a new preview before applying')
     selected = [a for a in plan['actions'] if
                 (add_missing and a['action'] == 'add_missing') or
                 (recover_zero_filled and a['action'] == 'recover_zero_filled')]
-    record = {'schema': SCHEMA, 'status': 'preparing', 'source': str(source), 'target': str(target),
+    record = {'schema': plan['schema'], 'system': system, 'status': 'preparing', 'source': str(source), 'target': str(target),
               'operations': [dict(a, status='pending') for a in selected]}
     save_new(result, record)
 
@@ -250,13 +274,28 @@ def apply(plan: dict, *, recycle: Path, result: Path, add_missing: bool = False,
             stage = Path(temporary)
             for number, row in enumerate(record['operations'], 1):
                 origin = safe_path(source, row['source'])
-                staged = stage / f"{number}{origin.suffix}"
+                suffix = Path(row['target']).suffix if row['action'] == 'recover_zero_filled' else origin.suffix
+                staged = stage / f"{number}{suffix}"
                 if fingerprint(origin) != row['source_fingerprint']:
                     raise ValueError(f'Incoming ROM changed: {origin}')
-                shutil.copyfile(origin, staged)
+                if (origin.suffix.lower() == '.zip') == (suffix.lower() == '.zip'):
+                    shutil.copyfile(origin, staged)
+                else:
+                    # Recovery keeps the master's representation: never put ZIP
+                    # bytes under a raw ROM extension, or raw bytes under .zip.
+                    if extensions:
+                        data = read_payload(origin, extensions)
+                    else:
+                        with rom_payload(origin) as handle:
+                            data = handle.read(MAX_ROM_BYTES + 1)
+                    if suffix.lower() == '.zip':
+                        with zipfile.ZipFile(staged, 'w', zipfile.ZIP_DEFLATED) as archive:
+                            archive.writestr(Path(row['target']).stem + origin.suffix.lower(), data)
+                    else:
+                        staged.write_bytes(data)
                 with staged.open('rb') as verified_file:
                     os.fsync(verified_file.fileno())
-                if rom_digest(staged) != row['payload_sha256'] or fingerprint(origin) != row['source_fingerprint']:
+                if verify_digest(staged) != row['payload_sha256'] or fingerprint(origin) != row['source_fingerprint']:
                     raise ValueError(f'Incoming copy verification failed: {origin}')
                 row['staged'] = str(staged)
                 progress(f"Staged {number}/{len(selected)}: {row['source']}", flush=True)
@@ -272,9 +311,9 @@ def apply(plan: dict, *, recycle: Path, result: Path, add_missing: bool = False,
                 else:
                     if fingerprint(destination) != row['target_fingerprint']:
                         raise ValueError(f'Master ROM changed: {destination}')
-                    if rom_digest(destination) != row['target_payload_sha256']:
+                    if verify_digest(destination) != row['target_payload_sha256']:
                         raise ValueError(f'Master payload changed: {destination}')
-                    backup = safe_path(recycle, f"rom-import-{stamp}/gba/{row['target']}")
+                    backup = safe_path(recycle, f"rom-import-{stamp}/{system}/{row['target']}")
                     backup.parent.mkdir(parents=True, exist_ok=True)
                     checksum = digest(destination)
                     with backup.open('xb') as output, destination.open('rb') as incoming:
@@ -298,14 +337,32 @@ def apply(plan: dict, *, recycle: Path, result: Path, add_missing: bool = False,
     return record
 
 
-def run_import(config: dict, args) -> bool:
+def cartridge_mapping(mappings: dict, system: str) -> tuple[str, frozenset[str]]:
+    """Use declared cartridge formats, refusing disc/folder/undeclared systems."""
+    if not isinstance(system, str) or not re.fullmatch(r'[a-z0-9][a-z0-9_-]*', system):
+        raise ValueError('Choose one canonical cartridge system per plan')
+    mapping = mappings.get(system)
+    if not isinstance(mapping, dict) or mapping.get('folder_based') or not mapping.get('extensions'):
+        raise ValueError(f'{system}: import roms requires one cartridge system with declared raw extensions')
+    extensions = raw_extensions(mapping['extensions'])
+    folder = mapping.get('nas', system)
+    if not isinstance(folder, str) or not folder:
+        raise ValueError('Invalid mapped NAS folder')
+    return folder, extensions
+
+
+def run_import(config: dict, args, *, mappings: dict) -> bool:
     """CLI entry: source and target are ROM roots, never individual system dirs."""
     if args.plan:
         if any((args.source, args.target, args.systems, args.report, args.rehash, args.no_hash_cache)):
             raise ValueError('--plan cannot be combined with preview source/scope/report/hash options')
         plan = json.loads(Path(args.plan).read_text())
-        if plan.get('schema') != SCHEMA:
+        if not isinstance(plan, dict) or plan.get('schema') not in (SCHEMA, CARTRIDGE_SCHEMA):
             raise ValueError('Provide a plan created by import roms, not a metadata report')
+        if plan['schema'] == CARTRIDGE_SCHEMA:
+            _, extensions = cartridge_mapping(mappings, plan.get('system', ''))
+            if raw_extensions(plan.get('extensions')) != extensions:
+                raise ValueError('Plan extensions differ from current system mapping; regenerate the preview')
         show(plan)
         if args.execute:
             result = Path(args.result) if args.result else Path(args.plan).with_name(
@@ -319,19 +376,22 @@ def run_import(config: dict, args) -> bool:
         return True
     if args.execute or args.add_missing or args.recover_zero_filled or args.result:
         raise ValueError('Execution requires a saved --plan and explicit action selection')
-    if not args.source or args.systems != 'gba' or not args.report:
-        raise ValueError('Preview requires --source DEVICE_ROM_ROOT --systems gba --report NEW_PLAN.json; only GBA is supported initially')
+    if not args.source or not args.systems or not args.report:
+        raise ValueError('Preview requires --source DEVICE_ROM_ROOT --systems SYSTEM --report NEW_PLAN.json')
+    system = args.systems
+    folder, extensions = cartridge_mapping(mappings, system)
     source_root = checked(Path(args.source))
     target_root = checked(Path(args.target or config['paths']['roms']))
     separate(source_root, target_root)
-    source, target = safe_path(source_root, 'gba'), safe_path(target_root, 'gba')
+    source, target = safe_path(source_root, folder), safe_path(target_root, folder)
     report = checked(Path(args.report))
     if report.exists():
         raise ValueError(f'Report already exists: {report}')
     if any(root == report or root in report.parents for root in (source_root, target_root)):
         raise ValueError('Preview report must be outside both ROM roots')
     cache = None if args.no_hash_cache else Path(config['paths'].get('payload_hash_cache', default_cache_path()))
-    plan = audit(source, target, cache_path=cache, rehash=args.rehash)
+    plan = audit(source, target, cache_path=cache, rehash=args.rehash,
+                 system=system, extensions=extensions)
     save_new(report, plan)
     show(plan)
     print(f'Plan: {report}')

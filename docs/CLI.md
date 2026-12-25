@@ -18,12 +18,12 @@ lists its supported parameters. Help does not load the library or start work:
 | Group | Actions | Purpose |
 | --- | --- | --- |
 | `inventory` | `status` (`report` alias), `scan`, `update`, `verify`, `systems`, `check`, `compare`, `details`, `mappings` | Saved catalog, file observations, hashes and folder mapping checks |
-| `import` | `roms`, `compare`, `metadata`, `review-deletions` | Plan GBA payload consolidation, bring back missing metadata/media, or review legacy device deletions |
+| `import` | `roms`, `compare`, `metadata`, `review-deletions` | Plan cartridge payload consolidation, bring back missing metadata/media, or review legacy device deletions |
 | `export` | `plan`, `sync`, `build`, `refresh`, `transfer` | Select games and distribute them using a device profile |
 | `metadata` | `status`, `audit`, `compare`, `map-media`, `enrich`, `cleanup-gamelist`, `refresh`, `import-arcade`, `import-compat`, `arcade-report`, `rename-media`, `normalize-media`, `clean-media` | Inspect, consolidate and maintain metadata and media |
 | `device` | `list`, `show`, `add-systems`, `remove-systems`, `sync`, `review` | Inspect/edit profiles and use existing device workflows |
 | `scrape` | `fetch`, `fetch-romm` | Look up and fetch missing resources, primarily from ROMM |
-| `roms` | `zip`, `dedup`, `check-zips`, `playlists`, `curate`, `compare`, `check-dat` | Inspect and maintain ROM payload files |
+| `roms` | `zip`, `dedup`, `clean-zero`, `check-zips`, `playlists`, `curate`, `compare`, `check-dat` | Inspect and maintain ROM payload files |
 
 All inventory actions, parameters and usage are documented in [Inventory](INVENTORY.md).
 `metadata status` reads saved catalog observations; `metadata audit` inspects
@@ -45,7 +45,7 @@ and `metadata arcade-report` use one `--system`. `library refresh` and
 
 Start with [Inventory: first catalog and later updates](INVENTORY.md#first-catalog-and-later-updates).
 
-Start with [GBA ROM consolidation](IMPORT.md#gba-rom-consolidation) to identify identical payloads, propose additions and recover zero-filled master copies.
+Start with [cartridge ROM consolidation](IMPORT.md#cartridge-rom-consolidation) to identify identical payloads, propose additions and recover zero-filled master copies.
 
 For a quick observation, compare a device system folder with the master. This comparison uses filenames
 and sizes; it does not verify payload identity or account for layout routing:
@@ -109,8 +109,9 @@ unmatched ROMs, overwrite existing values, infer deletions or write to the card.
 The hash cache and JSON report may be written during a preview. A device profile
 is required; `--source` alone does not supply target layout information.
 
-ROM payload import is available for GBA through [`import roms`](IMPORT.md).
-Other systems, general overwrite decisions and a complete two-way baseline
+ROM payload import is available for mapped cartridge systems through [`import roms`](IMPORT.md),
+with one system per plan and a 64 MiB payload limit.
+Disc/folder-based imports, general overwrite decisions and a complete two-way baseline
 remain future work. The current incoming-media workflow expects media accessible
 through the source ROM tree and gamelist; separate ES-DE media roots are not
 handled by this import action.

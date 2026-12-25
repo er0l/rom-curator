@@ -62,14 +62,15 @@ All parameters, reports, hash semantics and mapping checks are documented in
 
 | Command | Purpose | Writes |
 | --- | --- | --- |
-| [`import roms`](IMPORT.md) `--source ROM_ROOT --systems gba --report NEW_PLAN.json` | Audit GBA payload identity and propose additions/recovery | Payload hash cache and new plan |
+| [`import roms`](IMPORT.md) `--source ROM_ROOT --systems SYSTEM --report NEW_PLAN.json` | Audit cartridge payload identity and propose additions/recovery; one mapped system per plan | Payload hash cache and new plan |
 | `import roms --plan PLAN.json` | Inspect a saved plan | None |
 | `import roms --plan PLAN.json --add-missing --recover-zero-filled --execute` | Apply selected categories from a revalidated plan; either category can be omitted | Master ROMs, recycle copies for recovery, execution journal |
 | [`import compare`](ARCHIVE_MAINTENANCE.md#compare-folders) `--source PATH --target PATH` | Compare filenames/sizes, without verifying contents | None |
 | [`import metadata`](DEVICE_RECONCILIATION.md) `--device PROFILE [--systems SYSTEMS] [--source PATH]` | Fill missing master metadata/media for verified matching ROMs | Preview may write hash cache and explicit `--report`; `--execute` writes media/XML/backups and outcome report |
 | [`import review-deletions`](DEVICE_SYNC.md#import-review-deletions) `--device PROFILE` | Legacy manifest-based review of ROMs missing from a device | Confirmed NAS recycle moves with `--execute` and interactive choices |
 
-ROM payload consolidation currently supports GBA only. Metadata import supports
+ROM payload consolidation supports mapped cartridge systems with declared raw
+extensions and payloads up to 64 MiB; disc/folder-based systems are excluded. Metadata import supports
 all configured profile systems on local mounted sources. It preserves existing
 nonempty values and does not import unmatched ROMs. `--rehash` and
 `--no-hash-cache` are mutually exclusive on both import workflows. Plan/report
@@ -129,6 +130,7 @@ inventoried ROM.
 | --- | --- | --- |
 | [`roms zip`](ARCHIVE_MAINTENANCE.md#roms-zip) | Compress eligible raw ROMs; optional `--system` | Archives/recycled originals with `--execute` |
 | [`roms dedup`](ARCHIVE_MAINTENANCE.md#roms-dedup) | Select lower-priority title variants; optional `--system` and `--romm-dupes` | Recycle moves with `--execute` |
+| [`roms clean-zero`](ARCHIVE_MAINTENANCE.md#roms-clean-zero) `--systems gba` | Freshly verify all-zero GBA payloads; optional `--from-report` import audit candidate list | Verified recycle copies, library removals and result journal with `--execute` |
 | [`roms check-zips`](ARCHIVE_MAINTENANCE.md#roms-check-zips) | Check archive members against extension rules | None |
 | [`roms playlists`](ARCHIVE_MAINTENANCE.md#roms-playlists) | Generate multi-disc M3U files | Playlists with `--execute` |
 | [`roms curate`](CURATION.md) | Report low-value candidates or `--top` rated games | Timestamped report |

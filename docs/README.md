@@ -19,7 +19,7 @@ options follow the action.
 | Arrange the shared NAS library and media folders | [NAS layout catalog](NAS_LAYOUT.md) |
 | Choose games and systems for a device | [Device profiles](PROFILES.md) |
 | Preview a selection and build file lists | [Export manifests](EXPORTS.md) |
-| Consolidate GBA ROMs from a card into the master | [Incoming ROM import](IMPORT.md) |
+| Consolidate cartridge ROMs from a card into the master | [Incoming ROM import](IMPORT.md) |
 | Import missing metadata/media for matching device ROMs | [Incoming metadata import](DEVICE_RECONCILIATION.md) |
 | Review missing GBA games and per-card restore/keep-off decisions | [Card review](DEVICE_REVIEW.md) |
 | Transfer ROMs or apply device curation back to the NAS | [Device transfer and curation](DEVICE_SYNC.md) |
@@ -37,6 +37,7 @@ options follow the action.
 | Use ScreenScraper directly instead of ROMM | [Optional ScreenScraper adapter](SCRAPING.md) |
 | Rename, normalize or clean existing media | [Media maintenance](MEDIA_MAINTENANCE.md) |
 | Compress/check archives, deduplicate ROMs or generate playlists | [Archive maintenance](ARCHIVE_MAINTENANCE.md) |
+| Verify and recycle entirely zero-filled GBA ROMs | [Zero-filled cleanup](ARCHIVE_MAINTENANCE.md#roms-clean-zero) |
 | Import MAME data, filter romset versions or compare DATs | [Arcade and DAT tools](ARCADE.md) |
 | Filter games using hardware compatibility lists | [Compatibility](COMPATIBILITY.md) |
 

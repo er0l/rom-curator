@@ -113,7 +113,13 @@ def main(argv: list[str] | None = None) -> int:
                     success = sync_device(config, args.name, _parse_systems(args.systems), execute=args.execute,
                                           dest=args.dest, media_dest=args.media_dest, gamelists_dest=args.gamelists_dest)
             return 0 if success else 1
-        if args.command == "metadata-map-media":
+        if args.command == "clean-zero":
+            from tools.clean_zero_roms import run_clean_zero
+            run_clean_zero(Path(config['paths']['roms']), Path(config['paths']['recycle_bin']),
+                           system=args.systems, execute=args.execute,
+                           from_report=Path(args.from_report) if args.from_report else None)
+            return 0
+        elif args.command == "metadata-map-media":
             from core.media_mapping import map_media
             mapping = _load_configured_mappings(config).get(args.system)
             if not mapping or mapping.get('folder_based') or not mapping.get('extensions'):
@@ -314,7 +320,7 @@ def main(argv: list[str] | None = None) -> int:
             run_compare_systems(config, args.name, mappings=mappings, profiles=profiles)
         elif args.command == "rom-import":
             from core.rom_import import run_import
-            return 0 if run_import(config, args) else 1
+            return 0 if run_import(config, args, mappings=_load_configured_mappings(config)) else 1
         elif args.command == "folder-check":
             from core.folder_check import run_folder_check, ROM_EXTENSIONS
             exts = frozenset(args.ext.lower().split(",")) if args.ext else ROM_EXTENSIONS

@@ -65,7 +65,7 @@ def install_functional_groups(root: argparse._SubParsersAction) -> None:
     groups = {}
     for name, description, examples in (
         ('import', 'Compare incoming libraries and import missing metadata/media into the master. '
-         'ROM payload import plans currently support GBA; metadata reconciliation supports other systems.',
+         'ROM payload import plans support mapped cartridge systems; metadata reconciliation supports other systems.',
          'compare --source /media/card/roms/gba --target /mnt/storage/roms/gba\n'
          'metadata --device odroidgosuper --systems gba --source /media/card/roms'),
         ('export', 'Plan and export master-library selections using device profiles. '
@@ -188,13 +188,14 @@ def install_functional_groups(root: argparse._SubParsersAction) -> None:
               positional_options={'source': '--source', 'target': '--target'})
 
     rom_import = groups['import'].add_parser('roms',
-        help='Audit GBA payloads and plan incoming copies/recovery; preview by default.',
-        description='Audit every supported GBA ROM in incoming and master folders. '
+        help='Audit cartridge payloads and plan incoming copies/recovery; preview by default.',
+        description='Audit raw cartridges and single-payload ZIPs for one mapped system. '
         'Save a plan, then explicitly select additions and/or zero-filled master recovery. '
-        'Only GBA is supported initially; no metadata, device writes or deletion inference.')
-    rom_import.add_argument('--source', metavar='ROM_ROOT', help='Incoming ROM root containing gba/')
-    rom_import.add_argument('--target', metavar='ROM_ROOT', help='Master ROM root containing gba/ (default: configured master)')
-    rom_import.add_argument('--systems', help='Required preview scope: gba (other systems are not supported yet)')
+        'Requires declared raw extensions; folder/disc systems are excluded. Payload limit: 64 MiB. '
+        'No metadata, device writes or deletion inference.')
+    rom_import.add_argument('--source', metavar='ROM_ROOT', help='Incoming ROM root containing the mapped system folder')
+    rom_import.add_argument('--target', metavar='ROM_ROOT', help='Master ROM root containing the mapped system folder (default: configured master)')
+    rom_import.add_argument('--systems', metavar='SYSTEM', help='One canonical cartridge system, such as gbc, gb, gba, gamegear, nes or snes; one system per plan')
     rom_import.add_argument('--report', metavar='NEW_PLAN.json', help='Save a new preview plan outside both ROM roots')
     rom_import.add_argument('--plan', metavar='PLAN.json', help='Show a saved plan; combine with --execute to apply selected actions')
     hashes = rom_import.add_mutually_exclusive_group()
@@ -212,6 +213,14 @@ def install_functional_groups(root: argparse._SubParsersAction) -> None:
     status.add_argument('--systems', help='Canonical systems, comma-separated (default: all systems)')
     status.add_argument('--json', metavar='NEW_PATH', help='Also save JSON; refuses an existing file')
     status.set_defaults(_dispatch_command='inventory', inventory_action='status')
+
+    clean_zero = groups['roms'].add_parser('clean-zero',
+        help='Verify and recycle entirely zero-filled GBA payloads; preview by default.')
+    clean_zero.add_argument('--systems', required=True, choices=('gba',), help='Supported scope: gba')
+    clean_zero.add_argument('--from-report', metavar='GBA_AUDIT.json',
+                            help='Recheck zero candidates from an import roms report instead of scanning every ROM')
+    clean_zero.add_argument('--execute', action='store_true', help='Verify, back up and remove zero-filled ROMs from the library')
+    clean_zero.set_defaults(_dispatch_command='clean-zero')
 
     compare = groups['metadata'].add_parser('compare',
         help='Compare artwork, videos and manuals; copy missing files with --execute.',

@@ -81,9 +81,10 @@ If card and NAS ROM names differ, run `metadata map-media --system gb --source
 It verifies raw/ZIP cartridge payloads and proposes media copies under the NAS
 ROM names. See [media rescue](docs/MEDIA.md#map-differently-named-media-before-cleanup).
 
-Incoming metadata import fills gaps for matching ROMs. [GBA ROM import](docs/IMPORT.md)
-plans missing-payload additions and zero-filled master recovery. Imports for other
-systems and general overwrite decisions remain future work. See the
+Incoming metadata import fills gaps for matching ROMs. [Cartridge ROM import](docs/IMPORT.md)
+plans missing-payload additions and zero-filled master recovery for GBC, GB, GBA,
+Game Gear, NES, SNES and other mapped cartridge systems, one system per plan.
+Disc/folder-based imports and general overwrite decisions remain future work. See the
 [consolidation workflow and current limits](docs/CLI.md).
 
 These actions preview by default; add `--execute` after reviewing each preview.
@@ -95,6 +96,10 @@ files and transfers in order. It does not need a separate manifest build.
 If enrichment stops with `Duplicate game path in gamelist`, see the
 [FAQ cleanup workflow](docs/FAQ.md#why-does-metadata-enrich-report-a-duplicate-game-path)
 to merge repeated XML entries automatically before rerunning enrichment.
+
+To find unusable all-zero GBA ROMs, preview `roms clean-zero --systems gba`.
+Add `--execute` to move freshly verified candidates to the configured recycle bin.
+See [zero-filled ROM cleanup](docs/ARCHIVE_MAINTENANCE.md#roms-clean-zero).
 
 Global path options go before the group; action options go after the action:
 

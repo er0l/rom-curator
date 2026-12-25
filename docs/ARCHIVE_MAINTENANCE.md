@@ -6,11 +6,52 @@ Compress ROMs, inspect archives, deduplicate titles and prepare multi-disc playl
 
 - [roms zip](#roms-zip)
 - [roms dedup](#roms-dedup)
+- [roms clean-zero](#roms-clean-zero)
 - [roms check-zips](#roms-check-zips)
 - [Recycle bin](#recycle-bin)
 - [roms playlists](#roms-playlists)
 - [Compare folders](#compare-folders)
 - [Move a collection](#move-a-collection-out-of-another-system)
+
+## roms clean-zero
+
+Find and recycle ROMs whose entire decompressed payload is zero-filled. This
+currently supports **GBA only**, with nonempty `.gba` files or single-file ZIPs
+containing one `.gba` payload, bounded to 64 MiB. A valid ZIP container can still
+contain an unusable all-zero ROM; filename and compressed size do not establish
+payload validity. Other corrupt, empty, unsupported or nonzero ROMs are left alone.
+
+```bash
+./romcurator roms clean-zero --systems gba
+./romcurator roms clean-zero --systems gba --execute
+```
+
+The command uses the configured ROM root and recycle bin. To use another library,
+put the global `--roms` and `--recycle-bin` options before `roms clean-zero`.
+Without `--from-report`, each run freshly reads all supported GBA payloads;
+preview writes nothing and does not use the payload hash cache.
+
+If you already have an [`import roms` audit](IMPORT.md), reuse its zero-filled
+candidate list instead of scanning every ROM again:
+
+```bash
+./romcurator roms clean-zero --systems gba --from-report /tmp/gba-rom-plan.json
+./romcurator roms clean-zero --systems gba --from-report /tmp/gba-rom-plan.json --execute
+```
+
+The audit must describe the exact configured master GBA directory. Every listed
+candidate is freshly verified; already absent files are skipped, and a candidate
+that is now nonzero or otherwise unsafe stops cleanup before recycling begins.
+ZIPs containing additional files are refused. Newly added zero-filled ROMs that
+are absent from the audit require a full scan.
+
+Execution rechecks file identity and payload, creates an exclusive copy in
+`RECYCLE_BIN/zero-filled-TIMESTAMP/gba/`, and verifies its SHA-256 before removing
+the library copy. A `result.json` journal records completed operations and any
+partial failure. Nothing is permanently deleted. A copy failure preserves the
+source. Gamelists, media and inventory are not changed; refresh inventory with
+`inventory update --systems gba` afterward. Existing XML entries for recycled ROMs
+remain for separate review.
 
 ## roms zip
 
@@ -153,7 +194,7 @@ Disc naming patterns recognised by the parser:
 
 This is a filename/size observation, not payload verification. ZIP sizes may differ
 for identical ROMs. Matching sizes do not establish that a file is safe to delete.
-Use [GBA payload consolidation](IMPORT.md) for verified ROM identity and import plans.
+Use [cartridge payload consolidation](IMPORT.md) for verified ROM identity and import plans.
 
 Compare a source folder against a target folder to identify which files are already present before consolidating or deleting. **Read-only — no database changes, no files moved.**
 
