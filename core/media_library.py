@@ -67,6 +67,15 @@ def load_library(config: dict, mappings: dict, systems: list[str] | None,
         selected_roots = {media_root(str(mappings[matches[0]["system"]]["nas"]))}
     rows = [row for row in rows if row["system"] in mappings
             and media_root(str(mappings[row["system"]]["nas"])) in selected_roots]
+    if any(row['system'] == 'scummvm' for row in rows):
+        from core.scummvm import launcher_games
+        nas = Path(str(mappings['scummvm']['nas']))
+        launchers = launcher_games(safe_path(roms, nas.as_posix()), progress=report)
+        rows = [dict(row, title=launchers[Path(row['relative_path']).relative_to(nas).as_posix()].title)
+                if row['system'] == 'scummvm' else row
+                for row in rows if row['system'] != 'scummvm'
+                or (Path(row['relative_path']).is_relative_to(nas)
+                    and Path(row['relative_path']).relative_to(nas).as_posix() in launchers)]
     report(f"Checking {len(rows)} inventory entries for media ownership in: {', '.join(sorted(selected_roots))}")
     games = []
     roots = {}

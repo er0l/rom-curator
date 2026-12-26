@@ -184,7 +184,7 @@ def install_functional_groups(root: argparse._SubParsersAction) -> None:
           'Execution prompts before recycling master ROMs; this does not import new ROMs.',
           positional_options={'profile': '--device'})
     for group in ('import', 'roms'):
-        alias(group, 'compare', 'folder-check', 'Compare filenames and sizes in two folders (no payload verification or writes).',
+        alias(group, 'compare', 'folder-check', 'Compare filenames/sizes; optionally verify ZIP contents for size mismatches. No library writes.',
               positional_options={'source': '--source', 'target': '--target'})
 
     rom_import = groups['import'].add_parser('roms',
@@ -234,6 +234,27 @@ def install_functional_groups(root: argparse._SubParsersAction) -> None:
     compare.add_argument('--detail', action='store_true', help='Also list missing, identical and target-only files')
     compare.add_argument('--execute', action='store_true', help='Copy missing media only (default: compare without writing)')
     compare.set_defaults(_dispatch_command='metadata-compare')
+
+    casing = groups['metadata'].add_parser('consolidate-case',
+        help='Resolve case-only media collisions by renaming unreferenced alternatives; preview by default.')
+    casing.add_argument('--target', required=True, metavar='SYSTEM_DIR', help='One existing system directory containing media and optionally gamelist.xml')
+    casing.add_argument('--report', metavar='NEW_JSON', help='Save a private report outside the system folder; refuses existing files')
+    casing.add_argument('--execute', action='store_true', help='Rename alternatives without changing media bytes or XML links; journal under .curator-backups')
+    casing.set_defaults(_dispatch_command='metadata-consolidate-case')
+
+    scummvm = groups['metadata'].add_parser('consolidate-scummvm',
+        help='Detect ScummVM games and plan verified launcher/XML consolidation; game data is retained.')
+    scummvm.add_argument('--target', metavar='SYSTEM_DIR', help='ScummVM system directory to audit')
+    scummvm.add_argument('--report', metavar='NEW_JSON', help='Save a new plan outside the system directory')
+    scummvm.add_argument('--plan', metavar='JSON', help='Revalidate a saved plan; --execute applies launcher/XML changes')
+    scummvm.add_argument('--scummvm', default='scummvm', metavar='EXECUTABLE', help='ScummVM detector executable')
+    scummvm.add_argument('--format', choices=('libretro', 'unofficialos'), default=None,
+                         help='Launcher format (preview default: libretro)')
+    scummvm.add_argument('--device-root', metavar='PATH', help='Device ScummVM data directory for UnofficialOS command launchers')
+    scummvm.add_argument('--conflicts', choices=('review', 'first'), default=None,
+                         help='Keep XML conflicts for review (default), or explicitly prefer first non-empty fields')
+    scummvm.add_argument('--execute', action='store_true', help='Apply a saved, freshly revalidated plan; back up retired launchers and XML')
+    scummvm.set_defaults(_dispatch_command='metadata-consolidate-scummvm')
 
     mapping = groups['metadata'].add_parser('map-media',
         help='Rescue media with different ROM names using verified raw/ZIP payload matches.',

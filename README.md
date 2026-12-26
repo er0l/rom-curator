@@ -81,6 +81,11 @@ If card and NAS ROM names differ, run `metadata map-media --system gb --source
 It verifies raw/ZIP cartridge payloads and proposes media copies under the NAS
 ROM names. See [media rescue](docs/MEDIA.md#map-differently-named-media-before-cleanup).
 
+For mixed ScummVM launchers and folder copies, use
+[`metadata consolidate-scummvm`](docs/MEDIA_MAINTENANCE.md#metadata-consolidate-scummvm).
+It detects games with ScummVM and saves a plan before creating canonical launchers,
+transferring XML links and backing up retired launchers. Game data is retained.
+
 Incoming metadata import fills gaps for matching ROMs. [Cartridge ROM import](docs/IMPORT.md)
 plans missing-payload additions and zero-filled master recovery for GBC, GB, GBA,
 Game Gear, NES, SNES and other mapped cartridge systems, one system per plan.

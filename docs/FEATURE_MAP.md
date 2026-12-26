@@ -23,6 +23,17 @@ compares artwork, videos and manuals without a profile and copies missing files
 with `--execute`. ROMs, XML generation and existing target files remain separate.
 This additional action is available through the CLI; it has no guided menu form.
 
+[`metadata consolidate-case --target SYSTEM_DIR`](MEDIA_MAINTENANCE.md#metadata-consolidate-case)
+resolves case-only media collisions by keeping referenced filenames and renaming
+unreferenced alternatives with `--execute`. It preserves all media bytes and XML
+links; ambiguous ownership is blocked. It has no guided menu form.
+
+[`metadata consolidate-scummvm`](MEDIA_MAINTENANCE.md#metadata-consolidate-scummvm)
+detects ScummVM games, verifies identical folder copies, and saves a launcher/XML
+consolidation plan. Execution revalidates the plan, backs up originals and writes
+a manifest used by enrichment and media coverage. Game data is retained. This
+command is available through the CLI; it has no guided menu form.
+
 [`metadata map-media --system SYSTEM --source PATH --target PATH`](MEDIA.md#map-differently-named-media-before-cleanup)
 rescues differently named cartridge media using verified raw/ZIP payload matches.
 Execution creates canonical copies and keeps originals for separate review and

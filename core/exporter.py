@@ -187,6 +187,7 @@ def create_export_plan(
     folder_seen: dict[str, set[str]] = {s: set() for s in folder_based_systems}
 
     grouped: dict[str, dict[tuple[str, str | None], list[object]]] = {system: {} for system in systems}
+    scummvm_rows = []
     with InventoryDatabase(database_path) as db:
         db.initialize()
         for row in db.iter_roms_by_systems(systems, mame_versions=_mame_versions):
@@ -202,6 +203,10 @@ def create_export_plan(
                 else:
                     continue
             summary = plan.summaries.setdefault(effective, ExportSystemSummary())
+
+            if effective == 'scummvm':
+                scummvm_rows.append(row)
+                continue
 
             if effective in folder_based_systems:
                 # Group by the immediate subfolder under the system root.
@@ -219,6 +224,10 @@ def create_export_plan(
                 group_key = _group_key(row, arcade_dedupe=arcade_dedupe)
             grouped.setdefault(effective, {}).setdefault(group_key, []).append(row)
 
+    if 'scummvm' in systems:
+        grouped['scummvm'] = _scummvm_export_groups(scummvm_rows, _nas_paths['scummvm'], _roms_root)
+        plan.summaries.setdefault('scummvm', ExportSystemSummary()).seen = len(grouped['scummvm'])
+
     for system in systems:
         target_alias = get_preferred_alias(layouts or {}, system, target)
         summary = plan.summaries.setdefault(system, ExportSystemSummary())
@@ -229,8 +238,9 @@ def create_export_plan(
         plan.target_aliases[system] = target_alias
 
         is_arcade_system = system in _ARCADE_SUBSYSTEMS or system == "arcade"
-        is_folder_based = system in folder_based_systems
+        is_folder_based = system in folder_based_systems or system == 'scummvm'
         selected_for_system = 0
+        emitted_sources: set[Path] = set()
         title_groups = grouped.get(system, {})
         compat = _compat_lists.get(system) if compat_chip else None
         include_unlisted = compat_include_unlisted and system not in compat_unlisted_exclude
@@ -240,7 +250,8 @@ def create_export_plan(
 
         for rows in title_groups.values():
             if is_folder_based:
-                # Folder-based game: hardlink every file in the subfolder as one unit.
+                # Folder-based games export their components as one unit.
+                # ScummVM groups contain one selected launcher and its owned data.
                 # Region/beta/hack/year filters don't apply at the individual-file level
                 # for multi-file game installs, but compat/genre filtering applies per game.
                 if _has_genre_filter and not _passes_genre_filter(rows[0], _genre_inc, _genre_exc):
@@ -258,6 +269,8 @@ def create_export_plan(
                         source = _roms_root / str(row["relative_path"])
                     else:
                         source = Path(str(row["path"]))
+                    if system == 'scummvm' and source in emitted_sources:
+                        continue  # Several retained launcher variants can share data.
                     destination = _destination_for(
                         export_root, target_alias,
                         _nas_paths.get(str(row["system"]), str(row["system"])),
@@ -269,9 +282,10 @@ def create_export_plan(
                         destination=destination,
                         system=system,
                         target_system=target_alias,
-                        title=str(_folder_group_key(row)[0]),
+                        title=str(rows[0]['title']) if system == 'scummvm' else str(_folder_group_key(row)[0]),
                         size=file_size,
                     ))
+                    emitted_sources.add(source)
                     game_size += file_size
                 selected_for_system += 1
                 summary.selected += 1
@@ -648,6 +662,64 @@ def _game_year(row) -> int | None:
         if clean.isdigit() and len(clean) == 4:
             return int(clean)
     return None
+
+
+def _scummvm_export_groups(
+    rows: list[object], nas: str, roms_root: Path | None,
+) -> dict[tuple[str, None], list[object]]:
+    """Use the same launcher ownership as enrichment, retaining required data.
+
+    Unselected folder copies and legacy hooks are not independent export games.
+    Shared data can belong to several selected launchers; the caller emits each
+    source once while still counting each selected launcher as a game.
+    """
+    from .media import safe_path
+    from .scummvm import LAUNCHER_EXTENSIONS, launcher_games
+
+    if roms_root is not None:
+        root = safe_path(roms_root, nas)
+    elif rows:
+        relative = Path(str(rows[0]['relative_path'])).relative_to(nas)
+        root = Path(str(rows[0]['path']))
+        for _ in relative.parts:
+            root = root.parent
+    else:
+        return {}
+    if not root.is_dir():
+        raise ValueError(f'ScummVM root unavailable; refresh inventory after checking the NAS mount: {root}')
+    games = launcher_games(root)
+    by_path = {}
+    for row in rows:
+        relative = Path(str(row['relative_path'])).relative_to(nas)
+        if relative in by_path:
+            raise ValueError(f'Ambiguous ScummVM inventory path; refresh inventory: {relative}')
+        by_path[relative] = row
+    folders = {}
+    for game in games.values():
+        if game.folder is None or game.folder == root:
+            raise ValueError(f'Cannot export unresolved ScummVM game folder: {game.launcher}; review launcher ownership first')
+        folders.setdefault(game.folder.relative_to(root), [])
+    # Index owned components once, including nested data, without treating a
+    # directory containing generated command launchers as a game-data folder.
+    for relative, row in by_path.items():
+        if relative.suffix.casefold() in LAUNCHER_EXTENSIONS:
+            continue
+        for parent in relative.parents:
+            if parent in folders:
+                component = safe_path(root, relative.as_posix())
+                if not component.is_file():
+                    raise ValueError(f'ScummVM inventory component missing; refresh inventory: {component}')
+                folders[parent].append(row)
+    grouped = {}
+    for relative, game in games.items():
+        launcher = by_path.get(Path(relative))
+        if launcher is None:
+            raise ValueError(f'ScummVM launcher missing from inventory; refresh inventory: {game.launcher}')
+        data = folders[game.folder.relative_to(root)]
+        if not data:
+            raise ValueError(f'No inventoried ScummVM game data; refresh inventory and review scan exclusions: {game.folder}')
+        grouped[(relative, None)] = [dict(launcher, title=game.title), *data]
+    return grouped
 
 
 def _folder_group_key(row) -> tuple[str, None]:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from contextlib import nullcontext
 from pathlib import Path
 import time
 
@@ -28,9 +29,6 @@ class InventorySummary:
     skipped_unchanged: int
     removed_stale: int
     database_path: Path
-
-
-BATCH_SIZE = 1000
 
 
 def run_inventory(
@@ -100,17 +98,21 @@ def run_inventory(
                 skip = frozenset()
                 known_scan_keys = db.get_scan_keys() if incremental else {}
 
-            task_label = f"Walking {nas or 'ROM archive'}"
-            if Progress:
+            # Keep the entire scope provisional until enumeration and stale
+            # pruning both succeed. A NAS read failure must not publish partial
+            # updates or turn an unreadable subtree into missing observations.
+            db.connection.execute('SAVEPOINT inventory_scan')
+            try:
+                task_label = f"Walking {nas or 'ROM archive'}"
                 progress = Progress(
                     SpinnerColumn(),
                     TextColumn("[progress.description]{task.description}"),
                     TextColumn("{task.completed} files"),
                     TimeElapsedColumn(),
                     console=console,
-                )
-                with progress:
-                    task_id = progress.add_task(task_label, total=None)
+                ) if Progress else None
+                with progress if progress is not None else nullcontext():
+                    task_id = progress.add_task(task_label, total=None) if progress is not None else None
                     for record in iter_rom_files(
                         roms_root,
                         system=nas,
@@ -131,37 +133,21 @@ def run_inventory(
                             added_or_updated,
                             skipped_unchanged,
                         )
-                        if scanned % BATCH_SIZE == 0:
-                            db.commit()
-                        progress.advance(task_id)
-            else:
-                for record in iter_rom_files(
-                    roms_root,
-                    system=nas,
-                    canonical_system=canonical,
-                    nas_to_canonical=nas_to_canonical if not canonical else None,
-                    ignore_hidden=ignore_hidden,
-                    follow_symlinks=follow_symlinks,
-                    excluded_extensions=excluded_extensions,
-                    skip_subdirs=skip,
-                ):
-                    scanned, added_or_updated, skipped_unchanged = _handle_record(
-                        db,
-                        record,
-                        known_scan_keys,
-                        incremental,
-                        scan_timestamp,
-                        scanned,
-                        added_or_updated,
-                        skipped_unchanged,
-                    )
-                    if scanned % BATCH_SIZE == 0:
-                        db.commit()
+                        if progress is not None:
+                            progress.advance(task_id)
 
-            if canonical:
-                removed_stale += db.remove_stale(scan_timestamp, system=canonical)
+                if canonical:
+                    removed_stale += db.remove_stale(scan_timestamp, system=canonical)
+                else:
+                    removed_stale += db.remove_stale(scan_timestamp)
+            except BaseException:
+                db.connection.execute('ROLLBACK TO inventory_scan')
+                db.connection.execute('RELEASE inventory_scan')
+                print(f'Inventory scan incomplete for {nas or "ROM archive"}; previous observations retained.', flush=True)
+                raise
             else:
-                removed_stale += db.remove_stale(scan_timestamp)
+                db.connection.execute('RELEASE inventory_scan')
+                db.commit()
 
         db.commit()
 

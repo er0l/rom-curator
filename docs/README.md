@@ -32,6 +32,8 @@ options follow the action.
 | --- | --- |
 | Audit missing media, fetch one game or link media into XML | [Media workflow](MEDIA.md) |
 | Compare media folders and copy missing artwork, videos or manuals | [Media consolidation](MEDIA.md#compare-and-copy-missing-media) |
+| Fix case-only media filename collisions without losing artwork or XML links | [Case consolidation](MEDIA_MAINTENANCE.md#metadata-consolidate-case) |
+| Consolidate mixed ScummVM launchers and detected folder copies | [ScummVM consolidation](MEDIA_MAINTENANCE.md#metadata-consolidate-scummvm) |
 | Map copied media from differently named raw/ZIP ROMs before orphan cleanup | [Media rescue](MEDIA.md#map-differently-named-media-before-cleanup) |
 | Configure ROMM media or understand ES-DE limits | [ROMM media setup](ROMM_MEDIA.md) |
 | Use ScreenScraper directly instead of ROMM | [Optional ScreenScraper adapter](SCRAPING.md) |

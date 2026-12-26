@@ -65,7 +65,7 @@ All parameters, reports, hash semantics and mapping checks are documented in
 | [`import roms`](IMPORT.md) `--source ROM_ROOT --systems SYSTEM --report NEW_PLAN.json` | Audit cartridge payload identity and propose additions/recovery; one mapped system per plan | Payload hash cache and new plan |
 | `import roms --plan PLAN.json` | Inspect a saved plan | None |
 | `import roms --plan PLAN.json --add-missing --recover-zero-filled --execute` | Apply selected categories from a revalidated plan; either category can be omitted | Master ROMs, recycle copies for recovery, execution journal |
-| [`import compare`](ARCHIVE_MAINTENANCE.md#compare-folders) `--source PATH --target PATH` | Compare filenames/sizes, without verifying contents | None |
+| [`import compare`](ARCHIVE_MAINTENANCE.md#compare-folders) `--source PATH --target PATH` | Compare filenames/sizes; `--verify-size-mismatches` hashes members of same-name, different-size ZIPs | No library writes; optional new `--report` JSON in verification mode |
 | [`import metadata`](DEVICE_RECONCILIATION.md) `--device PROFILE [--systems SYSTEMS] [--source PATH]` | Fill missing master metadata/media for verified matching ROMs | Preview may write hash cache and explicit `--report`; `--execute` writes media/XML/backups and outcome report |
 | [`import review-deletions`](DEVICE_SYNC.md#import-review-deletions) `--device PROFILE` | Legacy manifest-based review of ROMs missing from a device | Confirmed NAS recycle moves with `--execute` and interactive choices |
 
@@ -99,6 +99,8 @@ not additional required sync steps. `export plan`, `build` and `refresh` accept
 | [`metadata status`](INVENTORY.md#status-and-reports) | Read saved catalog metadata/media counts | Optional new `--json PATH` report |
 | [`metadata audit`](MEDIA.md) | Inspect current local media and XML references | None; `--json` prints JSON to stdout |
 | [`metadata compare`](MEDIA.md#compare-and-copy-missing-media) `--source PATH --target PATH [--detail]` | Compare media by relative path/content without a profile | Missing artwork/video/manual copies with `--execute`; existing files, ROMs and gamelists are unchanged |
+| [`metadata consolidate-case`](MEDIA_MAINTENANCE.md#metadata-consolidate-case) `--target SYSTEM_DIR` | Keep XML-referenced casing and preserve alternatives under distinct names; block ambiguous ownership | Verified renames and journal with `--execute`; optional new private preview report |
+| [`metadata consolidate-scummvm`](MEDIA_MAINTENANCE.md#metadata-consolidate-scummvm) `--target SYSTEM_DIR --report NEW_JSON` | Detect games and plan canonical launcher/XML associations; verify identical folder copies with full data hashes | Apply a freshly revalidated `--plan JSON --execute`; back up launcher/XML originals; game data is retained |
 | [`metadata map-media`](MEDIA.md#map-differently-named-media-before-cleanup) `--system SYSTEM --source PATH --target PATH` | Match raw/ZIP cartridge payloads and rescue differently named media before orphan cleanup | Verified copies under NAS ROM stems with `--execute`; originals and XML retained; optional new `--report` JSON |
 | [`metadata enrich`](MEDIA.md#gamelistxml-generation) | Refresh inventory, add ROM entries, link local media/cache, then fetch remaining ROMM gaps | Inventory/cache/media/XML/backups with `--execute`; offline preview by default; `--offline` disables provider requests |
 | [`metadata refresh`](ROMM_SYNC.md) | Refresh the whole ROMM cache | SQLite immediately; `--reset` clears it first |
@@ -134,7 +136,7 @@ inventoried ROM.
 | [`roms check-zips`](ARCHIVE_MAINTENANCE.md#roms-check-zips) | Check archive members against extension rules | None |
 | [`roms playlists`](ARCHIVE_MAINTENANCE.md#roms-playlists) | Generate multi-disc M3U files | Playlists with `--execute` |
 | [`roms curate`](CURATION.md) | Report low-value candidates or `--top` rated games | Timestamped report |
-| [`roms compare`](ARCHIVE_MAINTENANCE.md#compare-folders) `--source PATH --target PATH` | Filename/size comparison, also available as `import compare` | None |
+| [`roms compare`](ARCHIVE_MAINTENANCE.md#compare-folders) `--source PATH --target PATH` | Filename/size comparison with optional ZIP mismatch verification; also available as `import compare` | No library writes; optional new verification report |
 | [`roms check-dat`](ARCADE.md#roms-check-dat--identify-your-romset-version) `FOLDER DAT [DAT ...]` | Compare folder filenames with MAME DAT lists | None |
 
 ## Profiles, menu and task workflows

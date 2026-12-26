@@ -6,6 +6,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 import os
+import stat
 
 
 IGNORED_FILENAMES = {".DS_Store", "Thumbs.db", "desktop.ini"}
@@ -41,6 +42,7 @@ def iter_rom_files(
 
     Callers can stream records into
     SQLite instead of building a giant in-memory list for a multi-terabyte tree.
+    Read failures raise rather than silently reporting an incomplete tree.
 
     If *system* is given, only the ``roms_root/<system>/`` subtree is walked.
     *system* may be a subpath like ``arcade/mame2003-plus``.
@@ -72,7 +74,12 @@ def iter_rom_files(
     else:
         scan_root = root
 
-    for dirpath, dirnames, filenames in os.walk(scan_root, followlinks=follow_symlinks):
+    root_identity = scan_root.stat()
+
+    def walk_error(error: OSError) -> None:
+        raise error
+
+    for dirpath, dirnames, filenames in os.walk(scan_root, followlinks=follow_symlinks, onerror=walk_error):
         if ignore_hidden:
             dirnames[:] = [name for name in dirnames if not name.startswith(".")]
             filenames = [name for name in filenames if not name.startswith(".")]
@@ -87,18 +94,18 @@ def iter_rom_files(
 
             path = Path(dirpath) / filename
             try:
-                stat = path.stat()
-            except OSError:
-                continue
+                observed = path.stat(follow_symlinks=follow_symlinks)
+            except OSError as error:
+                raise OSError(f'Cannot inspect inventory file {path}: {error}') from error
 
-            if not follow_symlinks and path.is_symlink():
+            if not follow_symlinks and stat.S_ISLNK(observed.st_mode):
                 continue
 
             relative_path = path.relative_to(root)
             parts = relative_path.parts
             extension = path.suffix.lower().lstrip(".")
-            modified = int(stat.st_mtime)
-            scan_key = f"{stat.st_size}:{modified}"
+            modified = int(observed.st_mtime)
+            scan_key = f"{observed.st_size}:{modified}"
 
             if canonical_system:
                 assigned_system = canonical_system
@@ -113,10 +120,13 @@ def iter_rom_files(
                 extension=extension,
                 path=str(path),
                 relative_path=str(relative_path),
-                size=stat.st_size,
+                size=observed.st_size,
                 modified=modified,
                 scan_key=scan_key,
             )
+
+    if not os.path.samestat(root_identity, scan_root.stat()):
+        raise OSError(f'Inventory root changed during the scan: {scan_root}')
 
 
 def _resolve_canonical(parts: tuple[str, ...], nas_to_canonical: dict[str, str]) -> str:

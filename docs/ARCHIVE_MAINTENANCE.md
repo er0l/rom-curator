@@ -192,7 +192,7 @@ Disc naming patterns recognised by the parser:
 
 ## Compare folders
 
-This is a filename/size observation, not payload verification. ZIP sizes may differ
+By default this is a filename/size observation, not payload verification. ZIP sizes may differ
 for identical ROMs. Matching sizes do not establish that a file is safe to delete.
 Use [cartridge payload consolidation](IMPORT.md) for verified ROM identity and import plans.
 
@@ -210,7 +210,7 @@ Each file in the source is categorised:
 | ⚠ Same name, different size | Same filename but different size; investigate before consolidating |
 | ✗ Not in target | Only in source — would be lost if source folder is deleted |
 
-Size mismatches are always printed. Add `--detail` to also list same-size and missing files:
+The default comparison prints size mismatches. Add `--detail` to also list same-size and missing files:
 
 ```bash
 ./romcurator roms compare --source /mnt/storage/roms/cps1 --target /mnt/storage/roms/arcade --detail
@@ -221,6 +221,44 @@ Filter by extension (default: all common ROM extensions):
 ```bash
 ./romcurator roms compare --source /mnt/storage/roms/cps1 --target /mnt/storage/roms/arcade --ext zip,7z
 ```
+
+To verify only **same-name ZIPs with different compressed sizes**, add
+`--verify-size-mismatches`. This supports multi-file arcade archives, unlike the
+single-cartridge `import roms` workflow:
+
+```bash
+./romcurator import compare \
+  --source /run/media/erol/STORAGE/games-internal/roms/mame \
+  --target /mnt/storage/roms/mame2003-plus \
+  --ext zip --verify-size-mismatches \
+  --report /tmp/mame2003-plus-size-review.json
+```
+
+Every selected ZIP member is fully decompressed and SHA-256 hashed. Matching
+requires identical member names (case-sensitive), sizes and content; compression,
+ZIP member order, timestamps and comments do not affect equality. Nothing is
+extracted to disk or copied between libraries. The report distinguishes identical
+members, extra source members, extra target members, changed members and errors.
+It retains per-member hashes and lists source-only, target-only and changed names.
+Non-ZIP mismatches are skipped. `--ext zip` also excludes `gamelist.xml`, which the
+legacy default extension list includes.
+
+Equal-size pairs and unmatched filenames are **not hashed**. Their original
+unverified status remains. This mode does not validate a MAME core/version or
+parent/clone/BIOS dependencies against a DAT. If the NAS is your validated master,
+retain it; differing card archives are evidence to review, not automatic replacements.
+The existing `roms check-dat` compares set/archive names, and
+`metadata import-arcade` imports metadata; neither checks every ZIP member's
+checksum against the XML/DAT. An earlier name match alone is not full romset validation.
+
+`--report` is optional, requires verification mode and must be a new file outside
+both folders. It is written privately even though library contents remain unchanged.
+Duplicate basenames, including duplicates in separate subdirectories, and symlink
+paths are refused in verification mode. Archives are bounded to 256 MiB compressed,
+8192 file members, 512 MiB per member and 2 GiB total uncompressed. Unreadable,
+encrypted, corrupt or over-limit pairs are reported as errors and return exit
+status 1. Ordinary content differences return 0. Add `--detail` for full lists;
+without it verification prints a compact summary and up to ten review items.
 
 Typical use: before consolidating separate sub-system folders (`cps1/`, `cps2/`, `neogeo/`) into a single `arcade/` folder, run `roms compare` on each to find missing filenames or size differences. Verify payloads separately before deciding to remove a collection.
 

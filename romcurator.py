@@ -119,6 +119,18 @@ def main(argv: list[str] | None = None) -> int:
                            system=args.systems, execute=args.execute,
                            from_report=Path(args.from_report) if args.from_report else None)
             return 0
+        elif args.command == 'metadata-consolidate-scummvm':
+            from core.scummvm_consolidate import run_consolidation
+            recycle = Path(config['paths']['recycle_bin']).expanduser()
+            if not recycle.is_absolute():
+                recycle = Path(config['_config_dir']) / recycle
+            run_consolidation(args, recycle=recycle)
+            return 0
+        elif args.command == "metadata-consolidate-case":
+            from core.media_case import run_consolidation
+            report = run_consolidation(Path(args.target), execute=args.execute,
+                                       report_path=Path(args.report) if args.report else None)
+            return 1 if report['blocked'] else 0
         elif args.command == "metadata-map-media":
             from core.media_mapping import map_media
             mapping = _load_configured_mappings(config).get(args.system)
@@ -324,7 +336,11 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "folder-check":
             from core.folder_check import run_folder_check, ROM_EXTENSIONS
             exts = frozenset(args.ext.lower().split(",")) if args.ext else ROM_EXTENSIONS
-            run_folder_check(Path(args.source), Path(args.target), extensions=exts, detail=args.detail)
+            result = run_folder_check(Path(args.source), Path(args.target), extensions=exts, detail=args.detail,
+                                      verify_size_mismatches=args.verify_size_mismatches,
+                                      report_path=Path(args.report) if args.report else None)
+            if result.verification and result.verification['counts'].get('error'):
+                return 1
         elif args.command == "dat-check":
             from core.dat_check import run_dat_check
             dat_paths = [Path(d) for d in args.dats]
@@ -647,6 +663,9 @@ def build_parser() -> argparse.ArgumentParser:
     folder_check_parser.add_argument("target", help="Target folder to compare against (e.g. /mnt/storage/roms/arcade)")
     folder_check_parser.add_argument("--detail", action="store_true", help="Print full file lists for all categories")
     folder_check_parser.add_argument("--ext", metavar="EXT,...", help="Only check files with these extensions, comma-separated (default: all ROM extensions)")
+    folder_check_parser.add_argument("--verify-size-mismatches", action="store_true",
+                                     help="Hash ZIP member contents only for matching names with different file sizes; no writes to either library")
+    folder_check_parser.add_argument("--report", metavar="NEW_JSON", help="Save --verify-size-mismatches details outside both folders; refuses existing files")
     dat_check_parser = subparsers.add_parser("dat-check", help="Compare a ROM folder against one or more MAME XML DAT files to identify which version the romset is from")
     dat_check_parser.add_argument("folder", help="ROM folder to check (e.g. /mnt/storage/roms/arcade)")
     dat_check_parser.add_argument("dats", nargs="+", metavar="DAT", help="One or more MAME XML DAT files (.xml, .dat, or .zip containing one)")

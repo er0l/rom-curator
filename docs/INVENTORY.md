@@ -360,6 +360,13 @@ A missing master root stops the operation. A full-root observation reports
 unmapped visible folders and remains partial until reviewed/mapped or excluded.
 Partial/error scan or update runs return exit status 1.
 
+The legacy inventory refresh used by enrichment and export also refuses
+unreadable files/directories and a changed scan root. Its SQLite updates and
+stale-record pruning are committed only after the whole selected scope has
+been read successfully. A failed scoped system retains its previous rows;
+earlier completed systems remain committed. A full-library legacy refresh is
+one scope and rolls back together. Ignored symlinks remain excluded.
+
 Run on the NAS for faster directory walks and SQLite access. A local database
 can reduce network latency, but use a separate catalog for each master/machine
 and rebuild/import the needed observations there. Catalog writers use a lock

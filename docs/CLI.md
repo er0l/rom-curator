@@ -20,7 +20,7 @@ lists its supported parameters. Help does not load the library or start work:
 | `inventory` | `status` (`report` alias), `scan`, `update`, `verify`, `systems`, `check`, `compare`, `details`, `mappings` | Saved catalog, file observations, hashes and folder mapping checks |
 | `import` | `roms`, `compare`, `metadata`, `review-deletions` | Plan cartridge payload consolidation, bring back missing metadata/media, or review legacy device deletions |
 | `export` | `plan`, `sync`, `build`, `refresh`, `transfer` | Select games and distribute them using a device profile |
-| `metadata` | `status`, `audit`, `compare`, `map-media`, `enrich`, `cleanup-gamelist`, `refresh`, `import-arcade`, `import-compat`, `arcade-report`, `rename-media`, `normalize-media`, `clean-media` | Inspect, consolidate and maintain metadata and media |
+| `metadata` | `status`, `audit`, `compare`, `consolidate-case`, `consolidate-scummvm`, `map-media`, `enrich`, `cleanup-gamelist`, `refresh`, `import-arcade`, `import-compat`, `arcade-report`, `rename-media`, `normalize-media`, `clean-media` | Inspect, consolidate and maintain metadata and media |
 | `device` | `list`, `show`, `add-systems`, `remove-systems`, `sync`, `review` | Inspect/edit profiles and use existing device workflows |
 | `scrape` | `fetch`, `fetch-romm` | Look up and fetch missing resources, primarily from ROMM |
 | `roms` | `zip`, `dedup`, `clean-zero`, `check-zips`, `playlists`, `curate`, `compare`, `check-dat` | Inspect and maintain ROM payload files |
@@ -48,13 +48,18 @@ Start with [Inventory: first catalog and later updates](INVENTORY.md#first-catal
 Start with [cartridge ROM consolidation](IMPORT.md#cartridge-rom-consolidation) to identify identical payloads, propose additions and recover zero-filled master copies.
 
 For a quick observation, compare a device system folder with the master. This comparison uses filenames
-and sizes; it does not verify payload identity or account for layout routing:
+and sizes by default; it does not account for layout routing:
 
 ```bash
 ./romcurator import compare \
   --source /run/media/erol/STORAGE/games-internal/roms/gba \
   --target /mnt/storage/roms/gba --detail
 ```
+
+For multi-file arcade ZIPs, add `--ext zip --verify-size-mismatches` to hash
+members only in same-name archives with different compressed sizes. An optional
+new `--report PATH` records details. Same-size and unmatched files remain
+unverified. See [ZIP verification](ARCHIVE_MAINTENANCE.md#compare-folders).
 
 To consolidate artwork, videos and manuals by file path, use the equivalent
 media-only comparison:

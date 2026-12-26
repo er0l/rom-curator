@@ -174,6 +174,10 @@ def generate_gamelist(
     gamelist_path = _gamelist_dir / "gamelist.xml"
     report(f"reading {gamelist_path}")
     existing_root = deepcopy(base_root) if base_root is not None else read_gamelist(gamelist_path)
+    scummvm_games = None
+    if system == 'scummvm':
+        from core.scummvm import launcher_games
+        scummvm_games = launcher_games(system_dir, progress=report)
     game_entries(existing_root, path_root=_gamelist_dir)  # Refuse ambiguous duplicate paths before writing.
     existing = _parse_existing(gamelist_path, existing_root)
 
@@ -230,14 +234,21 @@ def generate_gamelist(
             LEFT JOIN mame_machines mm
                 ON mm.name = r.title AND r.system IN ('arcade','mame2003-plus')
             WHERE r.system = ?
+              AND (? != 'scummvm' OR LOWER(r.filename) LIKE '%.svm' OR LOWER(r.filename) LIKE '%.scummvm')
             ORDER BY r.title, r.filename
             """,
-            (_romm_system, _romm_system, _romm_system, system),
+            (_romm_system, _romm_system, _romm_system, system, system),
         ).fetchall()
+        if scummvm_games is not None:
+            rows = [dict(row, title=scummvm_games[Path(row['relative_path']).relative_to(folder_name).as_posix()].title)
+                    for row in rows if Path(row['relative_path']).is_relative_to(folder_name)
+                    and Path(row['relative_path']).relative_to(folder_name).as_posix() in scummvm_games]
         report(f"loaded {len(rows)} ROMs; checking shared media ownership")
         prefix = _media_dir.relative_to(roms_root).as_posix() + "/"
         owners = [r for r in db.execute("SELECT title,filename,relative_path FROM roms WHERE relative_path LIKE ?", (prefix + "%",))
                   if str(r["relative_path"]).startswith(prefix)]
+        if scummvm_games is not None:
+            owners = rows
         title_counts = Counter(str(r["title"]).casefold() for r in owners)
         stem_counts = Counter((str(Path(r["relative_path"]).parent), Path(r["filename"]).stem.casefold()) for r in owners)
         stem_owners = Counter(Path(r["filename"]).stem.casefold() for r in owners)
@@ -257,6 +268,12 @@ def generate_gamelist(
                         scraped[relative] = cached_metadata(db, system, relative, rom)
 
     root = deepcopy(existing_root)
+    if scummvm_games is not None:
+        excluded = [game for game in root.findall('game')
+                    if path_key(game.findtext('path') or '', _gamelist_dir) not in scummvm_games]
+        for game in excluded:
+            root.remove(game)
+        report(f'ScummVM: excluded {len(excluded)} non-launcher XML entries; previous XML is backed up on save')
     root_entries = game_entries(root, path_root=_gamelist_dir)
 
     report(f"checking local ROMs and media: 0/{len(rows)}")

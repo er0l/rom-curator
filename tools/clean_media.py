@@ -14,6 +14,8 @@ Two naming conventions are handled automatically:
 
 A media file is kept if either its full stem OR its suffix-stripped base
 matches a ROM filename stem or parsed title in the database for that system.
+Files referenced by local gamelists are always kept, including when optional
+superseded/PNG-preference cleanup is selected.
 
 Files are moved to the recycle bin (preserving relative path) rather than
 deleted permanently.  Run 'inventory' first to ensure the database reflects
@@ -23,11 +25,15 @@ the current state of the archive.
 from __future__ import annotations
 
 import errno
+import os
 import shutil
+import stat
 from dataclasses import dataclass, field
 from pathlib import Path
+import xml.etree.ElementTree as ET
 
 from core.database import InventoryDatabase
+from core.media import read_gamelist, safe_path
 
 try:
     from rich.console import Console
@@ -147,6 +153,52 @@ def _build_folder_index(folder: Path) -> dict[str, str]:
     return {f.name.lower(): f.name for f in folder.iterdir() if f.is_file()}
 
 
+def _xml_signature(path: Path) -> tuple[int, ...] | None:
+    try:
+        observed = path.lstat()
+    except FileNotFoundError:
+        return None
+    if not stat.S_ISREG(observed.st_mode):
+        raise ValueError(f'Cleanup requires a regular non-symlink gamelist: {path}')
+    return (observed.st_dev, observed.st_ino, observed.st_size,
+            observed.st_mtime_ns, observed.st_ctime_ns)
+
+
+def _check_gamelists(snapshots: dict[Path, tuple[int, ...] | None]) -> None:
+    for path, expected in snapshots.items():
+        if _xml_signature(path) != expected:
+            raise ValueError(f'Gamelist changed during media cleanup; rerun the preview: {path}')
+
+
+def _gamelist_references(
+    xml_paths: set[Path], roms_root: Path,
+) -> tuple[set[str], dict[Path, tuple[int, ...] | None]]:
+    references: set[str] = set()
+    snapshots: dict[Path, tuple[int, ...] | None] = {}
+    root = Path(os.path.abspath(roms_root))
+    for path in sorted(xml_paths):
+        safe_path(root, path.relative_to(root).as_posix())
+        snapshots[path] = _xml_signature(path)
+        if snapshots[path] is None:
+            continue
+        try:
+            xml = read_gamelist(path)
+        except ET.ParseError as error:
+            raise ValueError(f'Cannot read gamelist references; media cleanup stopped: {path}: {error}') from error
+        # Custom XML fields/attributes can hold media links too. Preserve any
+        # referenced local file, including links from a shared child gamelist.
+        for element in xml.iter():
+            for value in [element.text, *element.attrib.values()]:
+                if not value or not value.strip():
+                    continue
+                local = Path(value.strip().replace('\\', '/'))
+                candidate = Path(os.path.abspath(path.parent / local))
+                if candidate.is_relative_to(root):
+                    references.add(candidate.as_posix().casefold())
+    _check_gamelists(snapshots)
+    return references, snapshots
+
+
 def run_clean_media(
     config: dict[str, object],
     *,
@@ -161,7 +213,7 @@ def run_clean_media(
     if not isinstance(paths, dict):
         raise ValueError("Config key 'paths' must be a mapping")
 
-    roms_root   = Path(str(paths["roms"])).expanduser()
+    roms_root   = Path(os.path.abspath(Path(str(paths["roms"])).expanduser()))
     database_path = Path(str(paths["database"])).expanduser()
     recycle_bin = Path(str(paths.get("recycle_bin", "/mnt/storage/recycle_bin"))).expanduser()
 
@@ -188,6 +240,8 @@ def run_clean_media(
         scan_systems = sorted(d.name for d in roms_root.iterdir() if d.is_dir())
 
     orphaned: list[tuple[Path, str]] = []  # (absolute_path, relative_to_roms_root)
+    xml_snapshots: dict[Path, tuple[int, ...] | None] = {}
+    candidate_guards: dict[Path, dict[Path, tuple[int, ...] | None]] = {}
 
     with InventoryDatabase(database_path) as db:
         db.initialize()
@@ -222,6 +276,16 @@ def run_clean_media(
             # with the parent system (arcade).  Include all co-resident systems in
             # the lookup so their media files are not incorrectly flagged orphaned.
             db_systems = _co_resident_systems(system, nas_folder, mappings or {})
+            xml_paths = {system_dir / 'gamelist.xml'}
+            for owner in db_systems:
+                owner_meta = (mappings or {}).get(owner, {})
+                owner_nas = str(owner_meta.get('nas', owner)) if isinstance(owner_meta, dict) else owner
+                xml_paths.add(safe_path(roms_root, owner_nas) / 'gamelist.xml')
+            references, snapshots = _gamelist_references(xml_paths, roms_root)
+            for path, signature in snapshots.items():
+                if path in xml_snapshots and xml_snapshots[path] != signature:
+                    raise ValueError(f'Gamelist changed during media cleanup: {path}')
+                xml_snapshots[path] = signature
             placeholders = ",".join("?" * len(db_systems))
             rows = db.fetch_all(
                 f"SELECT DISTINCT filename, title FROM roms WHERE system IN ({placeholders})",
@@ -264,6 +328,9 @@ def run_clean_media(
                         continue
 
                     summary.total_files += 1
+                    if media_file.as_posix().casefold() in references:
+                        continue
+                    candidate_guards[media_file] = snapshots
                     stem = media_file.stem  # filename without final extension
                     base = _strip_scraper_suffix(stem)
 
@@ -323,7 +390,9 @@ def run_clean_media(
         )
         return summary
 
+    _check_gamelists(xml_snapshots)
     for path, rel in orphaned:
+        _check_gamelists(candidate_guards[path])
         dest = recycle_bin / "roms" / rel
         dest.parent.mkdir(parents=True, exist_ok=True)
         try:

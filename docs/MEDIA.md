@@ -19,12 +19,18 @@ If enrichment stops with `Duplicate game path in gamelist`, follow the
 [FAQ recovery steps](FAQ.md#why-does-metadata-enrich-report-a-duplicate-game-path)
 to consolidate repeated XML entries, then rerun enrichment.
 
+ScummVM enrichment uses the consolidation manifest when present, or top-level
+`.svm`/`.scummvm` launchers otherwise, instead of individual game data files. See the
+[ScummVM FAQ](FAQ.md#why-does-scummvm-enrichment-report-thousands-of-games) for
+folder resolution, warnings and repair of older generated XML.
+
 ## Choose a workflow
 
 | Task | Command | Detailed guide |
 | --- | --- | --- |
 | Check missing, unlinked or invalid media | `metadata audit` | [ROMM media audit](ROMM_MEDIA.md) |
 | Compare two media trees and copy missing files | `metadata compare --source PATH --target PATH` | [Media consolidation](#compare-and-copy-missing-media) |
+| Resolve case-only filename collisions while preserving artwork | `metadata consolidate-case --target SYSTEM_DIR` | [Case consolidation](MEDIA_MAINTENANCE.md#metadata-consolidate-case) |
 | Rescue copied media whose card ROM names differ from NAS ZIP names | `metadata map-media --system SYSTEM --source PATH --target PATH` | [Media rescue](#map-differently-named-media-before-cleanup) |
 | Preview or download missing media | `scrape fetch` | [ROMM provider and lookup](ROMM_MEDIA.md) |
 | Fetch covers and screenshots through ROMM | `scrape fetch-romm` | [Covers and screenshots](#covers-and-screenshots) |
@@ -80,6 +86,12 @@ refused. Casing collisions inside either tree stop comparison before copying.
 Publication requires hard-link support on the target filesystem, as with the
 existing incoming media workflow; unsupported publication fails without exposing
 a partial final file.
+
+For `Ambiguous path casing`, preview `metadata consolidate-case --target
+/mnt/storage/roms/gba`, then add `--execute` to rename unreferenced alternatives
+while preserving current gamelist links and every media payload. Use the affected
+system directory and see [case consolidation](MEDIA_MAINTENANCE.md#metadata-consolidate-case)
+for blocked cases and journals.
 
 Differences are normal comparison results. Blocked paths return exit status 1;
 other unblocked missing files can still be copied. A later copy failure also

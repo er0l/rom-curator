@@ -12,6 +12,7 @@ after library changes before planning/building. The full `export sync` workflow
 refreshes inventory itself.
 
 - [Preview the selection](#preview-the-selection)
+- [ScummVM launcher selection](#scummvm-launcher-selection)
 - [Write a manifest](#write-a-manifest)
 - [Refresh after changing a profile](#refresh-after-changing-a-profile)
 - [Override filters for a run](#override-filters-for-a-run)
@@ -30,6 +31,25 @@ systems, and space estimates including a media preview. `export build` defaults 
 dry run. Selection uses [profile rules](PROFILES.md), filename tags and any
 imported [ROMM](ROMM_SYNC.md), [arcade](ARCADE.md) or [compatibility](COMPATIBILITY.md)
 metadata. Games without optional metadata follow the profile's fallback rules.
+
+## ScummVM launcher selection
+
+ScummVM exports use the same launcher ownership as enrichment. When
+`.curator-scummvm.json` exists, only its listed launchers and their inventoried
+game-folder components are selected. Unlisted folder copies and other launcher
+files remain on the NAS and are excluded from the export. Without a manifest,
+top-level `.svm`/`.scummvm` files identify games and their owned folders.
+
+Counts and game caps apply to launchers, including retained review entries.
+Multiple selected launchers sharing a folder transfer the common data once;
+capping the selection does not include the other launchers accidentally.
+Unresolved folder ownership, changed manifest hooks, missing indexed components
+or launchers absent from inventory stop planning with a review/refresh error.
+Resolve the reported issue before exporting; game data is never removed.
+
+Use `export sync` for filtered XML and media referencing the selected launchers.
+This selection does not convert launcher contents for a different firmware;
+see [ScummVM launcher formats](MEDIA_MAINTENANCE.md#metadata-consolidate-scummvm).
 
 ## Write a manifest
 

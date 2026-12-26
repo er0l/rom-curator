@@ -9,7 +9,7 @@ metadata; importing never changes the device. Use `./romcurator import` for help
 | --- | --- |
 | `import roms` | Audit cartridge payloads, save a consolidation plan and apply selected ROM additions or zero-filled master recovery |
 | `import metadata` | Fill missing master metadata/media for verified matching games; see [reconciliation](DEVICE_RECONCILIATION.md) |
-| `import compare` | Quick filename/size comparison; contents remain unverified |
+| `import compare` | Quick filename/size comparison; optional `--verify-size-mismatches` hashes multi-file ZIP contents for same-name size mismatches |
 | `import review-deletions` | Legacy manifest-based interactive deletion review; see [device curation](DEVICE_SYNC.md) |
 
 <a id="gba-rom-consolidation"></a>
